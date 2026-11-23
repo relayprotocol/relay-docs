@@ -1,14 +1,14 @@
 ---
 title: Depository
-description: "The escrow contract deployed on every supported chain"
+description: "Where user funds are held on every supported chain"
 sidebarTitle: Depository
 ---
 
 ## Overview
 
-The Depository is deployed on every chain that Relay supports — as a smart contract on EVM and Solana chains, and as an MPC-controlled address on Bitcoin. It serves as the entry point for user funds — accepting deposits and releasing withdrawals when authorized by the [Allocator](/references/protocol/components/allocator).
+The Depository is deployed on every chain that Relay supports — as a smart contract on EVM and Solana chains, and as an MPC-controlled wallet address on Bitcoin and TON. It serves as the entry point for user funds — accepting deposits and releasing withdrawals when authorized by the [Allocator](/references/protocol/components/allocator).
 
-There are currently 80+ Depository contracts deployed, one per supported chain. Each contract is **non-upgradable**, meaning its logic cannot be changed after deployment. See [Contract Addresses](/references/protocol/addresses) for the full list.
+There are currently 80+ Depositories deployed, one per supported chain. Each Depository contract is **non-upgradable**, meaning its logic cannot be changed after deployment. On Bitcoin and TON there is no contract: the Depository is a wallet address, and the guarantees come from how its signing key is controlled (see [Bitcoin](#bitcoin) and [TON](#ton) below). See [Contract Addresses](/references/protocol/addresses) for the full list.
 
 ## How It Works
 
@@ -45,6 +45,16 @@ Funds are held in a program-derived address (PDA) vault.
 
 On Bitcoin, the Depository is an MPC-controlled address rather than a smart contract. Deposits are standard Bitcoin transactions to this address, and withdrawals are authorized by the [Allocator](/references/protocol/components/allocator) via ECDSA (secp256k1) MPC signatures.
 
+### TON
+
+On TON, the Depository is a standard [Highload Wallet V3](https://github.com/ton-blockchain/highload-wallet-contract-v3) wallet account rather than an escrow contract. The address is published as `protocol.v2.depository` for the `ton` chain in [`GET /chains`](/references/api/get-chains). Deposits are standard TON and Jetton transfers to this address.
+
+Withdrawals are released by the wallet's signing key, which is MPC-controlled by the protocol, after the [Allocator](/references/protocol/components/allocator) authorizes them. Unlike the EVM and Solana Depositories, the TON wallet performs no on-chain check of the Allocator's signature, nonce, or expiration: those controls are enforced off-chain, before the key signs. The security of TON deposits therefore rests on the custody of that signing key, not on contract logic.
+
+<Note>
+The `relay_escrow.fc` contract in the [relay-depository](https://github.com/relayprotocol/relay-depository) repository, reviewed in the November 2025 Settlement Protocol audit, is not deployed. The published TON Depository is the wallet account described above.
+</Note>
+
 ## Withdrawals
 
 Withdrawals are triggered by solvers who have accumulated balances on the [Hub](/references/protocol/components/hub). The process:
@@ -63,11 +73,13 @@ Only the registered Allocator can authorize withdrawals. The Allocator address i
 
 ## Security
 
-The Depository is designed with minimal trust assumptions:
+The Depository contracts on EVM and Solana chains are designed with minimal trust assumptions:
 
 - **Non-upgradable** — Contract logic cannot change after deployment
 - **Single authority** — Only the registered Allocator can authorize fund movements. The Allocator address can only be changed by the contract **owner**, which is the [Security Council](/references/protocol/components/security-council) multisig
 - **Audited** — Reviewed by [Spearbit](/references/protocol/security) (February 2025) and [Certora](/references/protocol/security) (June 2025). The broader Settlement Protocol, including Depository flows, was later audited by [Zellic](/references/protocol/security) in November 2025.
+
+On [Bitcoin](#bitcoin) and [TON](#ton), the Depository is a wallet address, so these contract properties do not apply. There is no contract logic to upgrade, no on-chain Allocator registry, and the audits above cover the contracts, not the wallet key custody. On those chains, the Allocator's authorization is enforced off-chain and the funds are protected by the MPC control of the signing key.
 
 ## Contract References
 
