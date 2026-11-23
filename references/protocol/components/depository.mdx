@@ -47,7 +47,7 @@ On Bitcoin, the Depository is an MPC-controlled address rather than a smart cont
 
 ### TON
 
-On TON, the Depository is a standard [Highload Wallet V3](https://github.com/ton-blockchain/highload-wallet-contract-v3) wallet account rather than an escrow contract. The address is published as `protocol.v2.depository` for the `ton` chain in [`GET /chains`](/references/api/get-chains). Deposits are standard TON and Jetton transfers to this address.
+On TON, the Depository is a standard [Highload Wallet V3](https://github.com/ton-blockchain/highload-wallet-contract-v3) wallet account rather than an escrow contract. The address is published as `protocol.v2.depository` for the `ton` chain in [`GET /chains`](/references/api/get-chains). Deposits are standard TON transfers to this address.
 
 Withdrawals are released by the wallet's signing key, which is MPC-controlled by the protocol, after the [Allocator](/references/protocol/components/allocator) authorizes them. Unlike the EVM and Solana Depositories, the TON wallet performs no on-chain check of the Allocator's signature, nonce, or expiration: those controls are enforced off-chain, before the key signs. The security of TON deposits therefore rests on the custody of that signing key, not on contract logic.
 
