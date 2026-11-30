@@ -24,7 +24,7 @@ App Fees are measured in basis points (bps) based on the input value of an order
 
 - On same-chain operations where the solver holds neither the input or output currency, an extra swap is added within the transaction to swap from the input currency into a currency accepted by the solver for App Fees
   - For this to occur, the fee to be taken needs to be greater than $0.025. This is to prevent the situation where the action of taking the app fee will consume more in gas than the fee itself.
-  - The quote response signals this before execution: check `details.expandedPriceImpact.app.usd` — when the app component is `"0"`, no app fee will be collected for that swap. The deprecated `fees.app.amount` carries the same signal for legacy integrations. Check it at quote time rather than discovering the skipped fee in the [monitoring endpoints](#verifying-fee-collection) afterwards.
+  - The quote response signals this before execution: check `fees.app.usd` — when the app component is `"0"`, no app fee will be collected for that swap. Check it at quote time rather than discovering the skipped fee in the [monitoring endpoints](#verifying-fee-collection) afterwards.
 - App Fee Recipients _must_ be an EVM compatible wallet address, even for non-EVM chains.
 - App fees _can_ be an array, for setting multiple fees at once
 - App fees work the same way with deposit address flows as with regular quote requests.
@@ -32,6 +32,14 @@ App Fees are measured in basis points (bps) based on the input value of an order
 <Warning>
 If you include the `appFees` parameter on an unsupported transaction type (such as sends, transfers, or gasless execution without a prior quote), the API will not return an error — but no fees will be collected. Always verify fee collection is working using the [monitoring endpoints](#verifying-fee-collection) described below.
 </Warning>
+
+## App Fee Recipients in the Dashboard
+
+You set the App Fee recipient in the API request, as `appFees[].recipient`. There is no setup step for it in the Relay Dashboard: you do not link, register, or verify an App Fee recipient.
+
+Once you send a quote request that names that wallet in `appFees[].recipient` with your API key, the wallet appears on the [Balances page](https://dashboard.relay.link/balance) of the Dashboard automatically, with the **App Fee recipient** role. Opening the Balances page checks for new recipients, so a wallet used for the first time shows up on your next visit, after a short delay for the request to be logged. The balance it shows is the same off-chain USDC balance returned by the [balances API](#get-app-balance).
+
+The **Link wallet for Fee Sponsorship** action on the Balances page is not related to App Fees. That action links a wallet for [Fee Sponsorship](/features/fee-sponsorship); it does not make the wallet an App Fee recipient, and an App Fee recipient does not need that link. One wallet can hold both roles.
 
 ## Supported Transaction Types
 
@@ -72,7 +80,7 @@ Each balance returned by the [balances API](#get-app-balance) includes the chain
 
 When you claim, the estimated network gas for the claim transaction is converted to USDC and deducted from the amount you claim, so the amount that arrives in your wallet is slightly lower. The deduction tracks gas prices rather than a fixed amount or percentage, and there is no separate service fee.
 
-To hold the funds on another chain or in another currency, bridge or swap them with Relay after you claim. The [quote](/references/api/get-quote-v2) shows Relay's fees and the amount you'll receive. Unless the transaction is gasless, your wallet also pays origin-chain gas, and an ERC-20 may need a separate approval transaction.
+To hold the funds on another chain or in another currency, bridge or swap them with Relay after you claim. The [quote](/references/api/get-quote-v3) shows Relay's fees and the amount you'll receive. Unless the transaction is gasless, your wallet also pays origin-chain gas, and an ERC-20 may need a separate approval transaction.
 
 The easiest way to claim your App Balance is to use the [Relay App](https://relay.link/claim-app-fees). The Relay App Balance page also supports withdrawing via a multisig. Here's how you can withdraw via the API:
 
@@ -113,7 +121,7 @@ To learn more about this API, see the [Get App Fee Balance](/references/api/get-
 To withdraw your app fees, use the app fees claim API. If using the API, the response will guide you through signing and submitting a message to the `/execute/permits` endpoint to verify ownership of your claim address. The SDK automates this process for you.
 
 <Info>
-The claim `recipient` must be a wallet address that can receive payout. The API rejects claim recipients that are Relay deposit addresses, the zero address, well-known burn addresses, or otherwise unresolvable targets with `400 Invalid destination chain and/or recipient` — both when authorizing the claim and when submitting the signed permit. Omit `recipient` to default to the wallet that owns the balance.
+The claim `recipient` must be a wallet address that can receive payout. The API rejects claim recipients that are Relay deposit addresses, the zero address, well-known burn addresses, or otherwise unresolvable targets with `400 Invalid destination chain and/or recipient` — both when authorizing the claim and when submitting the signed permit. Claim recipients are also checked against Relay's [wallet screening](/security/transaction-screening) at both points, and a blocked recipient is rejected with `400` and `errorCode: "BLOCKED_WALLET_ADDRESS"`. Omit `recipient` to default to the wallet that owns the balance.
 </Info>
 
 <CodeGroup>
