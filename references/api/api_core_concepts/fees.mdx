@@ -140,7 +140,7 @@ When displaying fees to users, we recommend mapping the `data.fees` fields as fo
 </Tip>
 
 <Note>
-[`POST /quote/v3`](/references/api/get-quote-v3) returns the same breakdown as its top-level `fees` object, with the estimated origin gas in `originGas`. The deprecated quote endpoints and [`GET /requests/v2`](/references/api/get-requests-v2) return it as the `expandedPriceImpact` object, where the **platform** component is named **relay**.
+[`POST /quote/v3`](/references/api/get-quote-v3) returns the same breakdown as its top-level `fees` object, with the estimated origin gas in `originGas`. The deprecated quote endpoints return it as the `expandedPriceImpact` object, where the **platform** component is named **relay**.
 </Note>
 
 ## Fee Sponsorship
@@ -156,7 +156,7 @@ See the [Fee Sponsorship Doc](/features/fee-sponsorship) for setup details.
 ## Deprecated: Legacy Fees Object
 
 <Warning>
-This `fees` object is deprecated. It is still returned from the deprecated quote endpoints (`/quote`, `/quote/v2`, and `/price`) and the [`GET /requests/v2`](/references/api/get-requests-v2) API for backwards compatibility, but it only reports Relay-related fees and does not reflect the full cost of a request. Do not rely on it for new integrations.
+This `fees` object is deprecated. It is still returned from the deprecated quote endpoints (`/quote`, `/quote/v2`, and `/price`) for backwards compatibility, but it only reports Relay-related fees and does not reflect the full cost of a request. Do not rely on it for new integrations.
 
 To understand or display the complete fee breakdown of a request, use the [`data.fees`](#fees-in-the-api) object in `GET /requests/v3` or the `fees` object in `POST /quote/v3` instead, which covers execution, swap, platform, app, and sponsored fees.
 </Warning>

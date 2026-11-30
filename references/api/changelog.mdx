@@ -25,6 +25,10 @@ description: "Record of breaking changes, deprecations, and notable additions to
 
 **Behavior change** — [`POST /quote/v3`](/references/api/get-quote-v3): `amountUsd` now returns `null` whenever the USD valuation is unavailable for a nonzero token amount, including when pricing rounds to zero. Previously these cases reported `"0"`. The mapping is applied to every currency amount in the response — `details.currencyIn`, `details.currencyOut`, `details.refundCurrency`, `details.currencyGasTopup`, the `details.route` currencies, `originGas`, and the `feeSponsorship` amounts. Zero token amounts continue to report a zero USD valuation. Treat `null` as unknown rather than zero. See [migration guide — Required fields](/references/api/api_guides/migrating-to-quote-v3#what-changed).
 
+## 2026-11-24 — `GET /requests/v2` retired
+
+**Breaking** — `GET /requests/v2` is retired and no longer documented. Use [`GET /requests/v3`](/references/api/get-requests), which requires an API key. See the [migration guide](/references/api/api_guides/migrating-to-requests-v3) for every field and parameter change.
+
 ## 2026-11-23 — `POST /quote/v3` and `POST /execute/permits/v2`
 
 **Added** — [`POST /quote/v3`](/references/api/get-quote-v3): a new quote endpoint that returns flattened execution `steps` alongside a named fee breakdown (`execution`, `swap`, `platform`, `app`, `sponsored`) sharing the shape used by [`GET /requests/v3`](/references/api/get-requests). Wallet-paid origin gas is reported separately in `originGas`. `warnings` is present when a requested `fixedRate` was not applied (code `FIXED_RATE_NOT_APPLIED`) and omitted otherwise. Authentication is required on every request — pass `x-api-key` or an `authorization` bearer token. Permit continuations from v3 quotes point at `/execute/permits/v2`. `POST /quote` and `POST /quote/v2` are unchanged.

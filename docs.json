@@ -153,9 +153,7 @@
             "group": "API Reference",
             "pages": [
               "references/api/core",
-              "references/api/get-quote-v2",
               "references/api/get-quote-v3",
-              "references/api/execute-permits",
               "references/api/execute-permits-v2",
               "references/api/get-intents-status-v3",
               "references/api/get-requests",
@@ -190,7 +188,6 @@
               {
                 "group": "Deprecated",
                 "pages": [
-                  "references/api/get-requests-v2",
                   "references/api/get-price",
                   "references/api/get-config",
                   "references/api/get-intents-status",
@@ -396,6 +393,10 @@
     ]
   },
   "redirects": [
+    {
+      "source": "/references/api/get-requests-v2",
+      "destination": "/references/api/get-requests"
+    },
     {
       "source": "/references/protocol/guides/for-solvers",
       "destination": "/references/protocol/how-it-works"
