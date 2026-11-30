@@ -2,6 +2,13 @@
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
   "name": "Relay",
+  "description": "Relay is a developer platform that gives you instant global access to the onchain economy. Swap, pay, and transact across every blockchain from a single onchain balance using a simple set of enterprise-grade APIs.",
+  "markdown": {
+    "instructions": [
+      "To quote bridges and swaps, look up chains and tokens, or track Relay transactions from an agent, use the Relay MCP server: `npx -y @relayprotocol/relay-mcp`. It is read-only and does not sign or broadcast transactions. Setup: https://docs.relay.link/resources/developing-with-ai.md",
+      "For Relay Protocol's trust model, security architecture, and audits, see https://docs.relay.link/references/protocol/security.md. For address screening, see https://docs.relay.link/security/transaction-screening.md."
+    ]
+  },
   "colors": {
     "primary": "#4615C8",
     "light": "#A7AAFF",
@@ -82,6 +89,7 @@
               "references/api/overview",
               "references/api/quickstart",
               "references/api/api-keys",
+              "references/api/api_guides/access-tokens",
               {
                 "group": "Core Concepts",
                 "pages": [
@@ -124,6 +132,7 @@
               {
                 "group": "Migration Guides",
                 "pages": [
+                  "references/api/api_guides/migrating-to-quote-v3",
                   "references/api/api_guides/migrating-to-requests-v3",
                   "references/api/api_guides/migrating-to-currencies-v2",
                   "references/api/api_guides/migrating-to-token-price-v2"
@@ -145,7 +154,9 @@
             "pages": [
               "references/api/core",
               "references/api/get-quote-v2",
+              "references/api/get-quote-v3",
               "references/api/execute-permits",
+              "references/api/execute-permits-v2",
               "references/api/get-intents-status-v3",
               "references/api/get-requests",
               "references/api/get-published-requests",
@@ -165,6 +176,7 @@
               "references/api/advanced",
               "references/api/fast-fill",
               "references/api/get-swap-sources",
+              "references/api/create-access-token",
               "references/api/execute",
               {
                 "group": "Withdrawals",
@@ -184,7 +196,9 @@
                   "references/api/get-intents-status",
                   "references/api/get-currencies",
                   "references/api/get-token-price",
-                  "references/api/get-quote"
+                  "references/api/get-quote-v2",
+                  "references/api/get-quote",
+                  "references/api/execute-permits"
                 ]
               }
             ]
@@ -408,23 +422,43 @@
     },
     {
       "source": "/references/sdk/bridging/fetching-a-quote",
-      "destination": "/guides/bridging"
+      "destination": "/references/relay-kit/sdk/actions/getQuote"
     },
     {
       "source": "/how-it-works/fees",
       "destination": "/references/api/api_core_concepts/fees"
     },
     {
+      "source": "/how-it-works/relay-protocol",
+      "destination": "/references/protocol/overview"
+    },
+    {
+      "source": "/how-it-works/refunds",
+      "destination": "/references/api/api_core_concepts/refunds"
+    },
+    {
+      "source": "/guides/eip-7702",
+      "destination": "/features/gasless-swaps"
+    },
+    {
+      "source": "/resources/contract-addresses",
+      "destination": "/references/api/api_resources/contract-addresses"
+    },
+    {
+      "source": "/resources/ofac-sanctions",
+      "destination": "/security/transaction-screening"
+    },
+    {
       "source": "/references/sdk/bridging/executing-a-bridge",
-      "destination": "/guides/bridging"
+      "destination": "/references/relay-kit/sdk/actions/execute"
     },
     {
       "source": "/references/sdk/swapping/fetching-a-quote",
-      "destination": "/guides/swapping"
+      "destination": "/references/relay-kit/sdk/actions/getQuote"
     },
     {
       "source": "/references/sdk/swapping/executing-a-swap",
-      "destination": "/guides/swapping"
+      "destination": "/references/relay-kit/sdk/actions/execute"
     },
     {
       "source": "/references/api/core",

@@ -3,9 +3,67 @@ title: "API Changelog"
 description: "Record of breaking changes, deprecations, and notable additions to the Relay API"
 ---
 
+## 2026-11-30 — App-fee claim recipient screened at preparation and execution
+
+**Behavior change** — `POST /app-fees/{wallet}/claim` and `POST /execute/permits` (with `kind: "claim"`): the claim `recipient` is now checked against Relay's [wallet screening](/security/transaction-screening) in addition to the existing payout-target validity check. A blocked recipient is rejected with `400`, `message: "This address is blocked and cannot be used for transactions"`, and `errorCode: "BLOCKED_WALLET_ADDRESS"` — at claim preparation before authorization is issued, and again at claim execution before any balance is debited. A recipient that becomes blocked between preparation and execution is rejected at execution, and the claim must be prepared again. Previously only payout-target validity (shape, burn alias, deposit-address registry) was checked on this flow. The `400` response schema on `POST /app-fees/{wallet}/claim` now documents `errorCode`; `POST /execute/permits` v1 continues to send `message` only on `400`, and `POST /execute/permits/v2` keeps the error code. See [App Fees — withdrawing your off-chain balance](/features/app-fees#withdraw-your-off-chain-balance) and [Transaction Screening](/security/transaction-screening).
+
+## 2026-11-25 — `topupGasAmount` capped at $10 on `POST /quote`, `POST /quote/v2`, and `POST /quote/v3`
+
+**Breaking** — `POST /quote`, `POST /quote/v2`, and `POST /quote/v3`: requests that set `topupGasAmount` above `10000000` ($10, USD with 6 decimals) — or that send a negative or non-numeric value — are rejected with `400` and `errorCode: "INVALID_GAS_TOPUP_AMOUNT"` when `topupGas: true` or `useDepositAddress: true`. Previously no upper bound was enforced. Requests that send `topupGasAmount` without `topupGas` or `useDepositAddress` continue to ignore the field, and the default (`2000000`, $2) is unchanged. See [Gas Top-Up](/features/gas-top-up).
+
+## 2026-11-25 — `POST /quote/v3` returns `null` price impact when USD valuations are unknown
+
+**Behavior change** — `POST /quote/v3`: `details.totalImpact` and `details.swapImpact` are now `null` when either the input or output USD valuation is missing, non-finite, or non-positive, so clients can distinguish unknown price impact from a real zero. Previously these fields were returned as zero objects in the same cases. When both valuations are available, both fields are returned as before, including a genuine zero. Treat `null` as unknown rather than zero, as you already do for `amountUsd` on currency amounts. See the [Required fields](/references/api/api_guides/migrating-to-quote-v3#what-changed) section of the migration guide.
+
+## 2026-11-25 — `POST /quote/v3` and `POST /execute/permits/v2` are live; legacy quote, price, permit and status APIs deprecated & scheduled for sunset
+
+**Added** — [`POST /quote/v3`](/references/api/get-quote-v3): the recommended Quote API. It requires an API key or access token, rejects unknown and removed request parameters with `400` and `errorCode: "INVALID_REQUEST_PARAMS"`, and returns one step per action, the same fee structure as `GET /requests/v3`, and one error shape with an `errorCode` on every error. Send `indicativeQuote: true` for a quote without steps, as `POST /price` returned. See the [migration guide](/references/api/api_guides/migrating-to-quote-v3).
+
+**Added** — [`POST /execute/permits/v2`](/references/api/execute-permits-v2): the permit endpoint that `/quote/v3` signature steps post to. It takes the same request as `POST /execute/permits` and returns flat steps. `api` is required when `kind` is `permit2` or `eip3009`.
+
+**Deprecated** — `POST /quote`, `POST /quote/v2`, `POST /price`, `POST /execute/permits`, `GET /intents/status`, and `GET /intents/status/v2` are deprecated as of today. They keep working, and their responses carry `Deprecation`, `Sunset`, and `Link` headers. Their rate limits are reduced in stages from **January 9, 2027** until they are **fully retired on February 23, 2027**. Migrate to `POST /quote/v3`, `POST /execute/permits/v2`, and [`GET /intents/status/v3`](/references/api/get-intents-status-v3) before then — see the [sunset timeline](/references/api/api_guides/migrating-to-quote-v3#sunset-timeline).
+
+**Behavior change** — [`POST /quote/v3`](/references/api/get-quote-v3): `amountUsd` now returns `null` whenever the USD valuation is unavailable for a nonzero token amount, including when pricing rounds to zero. Previously these cases reported `"0"`. The mapping is applied to every currency amount in the response — `details.currencyIn`, `details.currencyOut`, `details.refundCurrency`, `details.currencyGasTopup`, the `details.route` currencies, `originGas`, and the `feeSponsorship` amounts. Zero token amounts continue to report a zero USD valuation. Treat `null` as unknown rather than zero. See [migration guide — Required fields](/references/api/api_guides/migrating-to-quote-v3#what-changed).
+
+## 2026-11-23 — `POST /quote/v3` and `POST /execute/permits/v2`
+
+**Added** — [`POST /quote/v3`](/references/api/get-quote-v3): a new quote endpoint that returns flattened execution `steps` alongside a named fee breakdown (`execution`, `swap`, `platform`, `app`, `sponsored`) sharing the shape used by [`GET /requests/v3`](/references/api/get-requests). Wallet-paid origin gas is reported separately in `originGas`. `warnings` is present when a requested `fixedRate` was not applied (code `FIXED_RATE_NOT_APPLIED`) and omitted otherwise. Authentication is required on every request — pass `x-api-key` or an `authorization` bearer token. Permit continuations from v3 quotes point at `/execute/permits/v2`. `POST /quote` and `POST /quote/v2` are unchanged.
+
+**Added** — [`POST /execute/permits/v2`](/references/api/execute-permits-v2): a new permit-submission endpoint that returns the same flattened `steps` shape as `/quote/v3` and a structured error envelope (`{ message, errorCode, errorData? }`) with `errorData` populated for approval and balance failures. The `kind` body field accepts the standard permit kinds and, for the two-signature EIP-3009 flow on approval proxy 3.1+, `multicall-authorization` (post the multicall-authorization signature first, then the `eip3009` signature). `api` (`bridge` | `swap` | `user-swap`) is required for `permit2` and `eip3009` and optional otherwise. `POST /execute/permits` is unchanged.
+
+**Added** — `POST /quote/v3`: new `sponsoredFeeComponents` request field selects which fee components the sponsor pays when `subsidizeFees=true`. Accepts a non-empty, unique subset of `execution`, `swap`, `platform`, `app`, `rent`. Defaults to `execution`, `swap`, `platform`, and `app` when omitted; `rent` remains user-paid unless explicitly selected. Use `platform` as the component name — the legacy `relay` name is not accepted on v3. The deprecated `subsidizeRent` boolean still works as a compatibility alias that adds `rent` to the set.
+
+**Added** — `POST /quote/v3`: new `subsidizationBps` request field (0–10000) sets the share of each sponsored fee component the sponsor covers. Defaults to full coverage when omitted; the user pays the remainder. Applied before `maxSubsidizationAmount`, which still caps the sponsor's total.
+
+## 2026-11-19 — Upcoming Solana solver wallet change
+
+**Behavior change** — Relay will gradually move a share of new Solana requests to a new solver wallet. If your integration hardcodes, allowlists, or tracks the current solver address `F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe`, add `4KdsvcEJ2JakGhbZtMFyFZdWbt9unisT5LeCm8FmSJY3` alongside it before the rollout. Keep both addresses during the transition. The Solana `solverAddresses` array in [`GET /chains`](/references/api/get-chains) is the source for the current list. Relay will announce the rollout timing separately.
+
+## 2026-11-19 — Pre-deposit permit failures classified and emit the status webhook
+
+**Behavior change** — [`GET /intents/status/v3`](/references/api/get-intents-status-v3) and the `request.status.updated` webhook: permit-relay failures that occur before the origin deposit now report a classified `failReason` (for example `SIGNATURE_EXPIRED`, or a code decoded from the revert data) instead of always returning `"UNKNOWN"`, and the `request.status.updated` webhook is now sent for these failures. Previously no webhook was emitted when a permit failed before a processed request existed, and `failReason` fell back to `"UNKNOWN"` because classification only ran on processed requests. `details.revertReason` continues to carry the decoded revert text where available. The `failReason` enum is unchanged — see [Handling Execution Errors](/references/api/api_core_concepts/execution-errors) for the full list.
+
+## 2026-11-18 — `POST /fast-fill` caps `solverInputCurrencyAmount` at the quoted amount
+
+**Behavior change** — `POST /fast-fill`: the optional `solverInputCurrencyAmount` body field is now bounded by the quote and cannot exceed the quoted `amount`. For an **EXACT_INPUT** or **EXPECTED_OUTPUT** quote with an origin swap the value must fall within `[minimumAmount, amount]` (inclusive); for a fixed-payout quote (**EXACT_OUTPUT**, or integrator fixed-bps in exact-output mode) or any quote without an origin swap the value must equal `amount`. Values outside those bounds — including an observed amount above the quote (positive slippage) — return `400`. Omitting the field continues to default to the quoted `amount`, which is the recommended path. Fast fills that already send the quoted `amount` (the dominant pattern, including EXACT_OUTPUT stablecoin routes) are unaffected. See [Fast Fill](/features/fast-fill) and the [Fast Fill API reference](/references/api/fast-fill).
+
+## 2026-11-17 — Webhook destinations validated at delivery time
+
+**Behavior change** — Webhook delivery: the destination hostname is re-resolved and checked at send time, not only when the configuration is saved. Destinations whose hostname resolves to a loopback, private, link-local, or reserved IP range at delivery time are refused and the event is skipped (and recorded in delivery logs). Destinations that resolve to public addresses are unaffected. HTTP redirects are no longer followed — configure the URL that should receive events directly.
+
+**Breaking** — Webhook configuration: webhook URLs must use the `http` or `https` scheme and must not embed credentials (`https://user:pass@host`). URLs whose hostname resolves (at save time) to a loopback, private, link-local, or reserved IP range are rejected with `400`. Previously these were accepted.
+
+**Breaking** — Webhook configuration: custom header names are restricted to `[A-Za-z0-9-]+`, header values must not contain carriage returns or line feeds, and the hop-by-hop / routing / framing headers (`Host`, `Connection`, `Keep-Alive`, `Proxy-Authenticate`, `Proxy-Authorization`, `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade`, `Content-Length`) are rejected at save time and never forwarded on delivery. Existing configurations that include any of these are accepted until the next save, at which point they must be removed. See [Webhooks — Destination restrictions](/references/api/api_guides/webhooks#destination-restrictions).
+
 ## 2026-11-06 — `INPUT_TOKEN_NOT_TRANSFERABLE` quote-time check on permit swaps
 
 **Added** — `POST /quote` and `POST /quote/v2`: permit-based origin swaps (Permit2 and EIP-3009) are now checked at quote time to confirm the input token can leave the user's wallet. When the token blocks the transfer at the full quote amount — wallet blacklist, honeypot balance, token-wide transfer restriction — the quote is rejected with `400` and `errorCode: "INPUT_TOKEN_NOT_TRANSFERABLE"`. The response `message` includes the decoded revert reason reported by the token. The check runs before the user is asked to sign the permit, so previously the same condition surfaced only as a failed fill with a `TRANSFER_FROM_FAILED` revert. Non-permit flows, quotes for users who do not currently hold the full input amount, and quotes where the transferability check cannot be completed are unaffected. See [Handling Quote Errors](/references/api/api_core_concepts/handling-errors).
+
+## 2026-11-05 — `POST /execute` rejects unsubsidized calls without a `requestId`
+
+**Behavior change** — `POST /execute`: calls with `executionOptions.subsidizeFees: false` now require a `requestId` from a prior `POST /quote` call. Requests that omit `requestId` while `subsidizeFees` is disabled return `400` with `errorCode: "INVALID_REQUEST_PARAMS"` and `message: "requestId from a prior /quote call is required when subsidizeFees is disabled"`. Previously the same combination passed validation, ran simulation, and then failed an internal quote lookup — surfacing as `500`. Standalone executions with `subsidizeFees: true` (no `requestId`) continue to be supported unchanged, and unsubsidized calls that pass a `requestId` from a prior quote are unaffected. The guard mirrors the existing `SPONSOR_WALLET_REQUIRED` check: subsidized execution needs a sponsor wallet, unsubsidized execution needs a quote to prove payment to the solver. See [Gasless Execution](/features/gasless-execution).
+
+**Added** — `POST /execute`: the `400` response schema now documents an `errorCode` field alongside the existing `error` field. Only the new `INVALID_REQUEST_PARAMS` response populates `errorCode` today; every other `400` on this endpoint (`APPROVE_NOT_ALLOWED`, `NATIVE_VALUE_NOT_ALLOWED`, `SPONSOR_WALLET_REQUIRED`, and decoded simulation reverts) continues to carry its code in `error` only. Read `error` for those, and do not rely on `errorCode` being present on this endpoint yet.
 
 ## 2026-11-02 — `GET /published-requests` added for cross-integrator reads
 
@@ -19,11 +77,15 @@ description: "Record of breaking changes, deprecations, and notable additions to
 
 ## 2026-10-28 — App-fee claim recipient validated before debit
 
-**Behavior change** — `POST /app-fees/{wallet}/claim` and `POST /execute/permits` (with `kind: "claim"`): the claim `recipient` is now validated as a payout target before any balance is debited. Recipients that are Relay deposit addresses, the zero address, well-known burn addresses, or otherwise unresolvable return `400` with `message: "Invalid destination chain and/or recipient"` — on `/app-fees/{wallet}/claim` before authorization is issued, and on `/execute/permits` before the balance is debited. Previously only address-format was checked, and invalid recipients were accepted at authorization and failed later in payout, leaving the balance unavailable. Properly addressed EVM wallet recipients continue to work unchanged. See [App Fees — withdrawing your off-chain balance](/features/app-fees#how-to-withdraw-your-off-chain-balance).
+**Behavior change** — `POST /app-fees/{wallet}/claim` and `POST /execute/permits` (with `kind: "claim"`): the claim `recipient` is now validated as a payout target before any balance is debited. Recipients that are Relay deposit addresses, the zero address, well-known burn addresses, or otherwise unresolvable return `400` with `message: "Invalid destination chain and/or recipient"` — on `/app-fees/{wallet}/claim` before authorization is issued, and on `/execute/permits` before the balance is debited. Previously only address-format was checked, and invalid recipients were accepted at authorization and failed later in payout, leaving the balance unavailable. Properly addressed EVM wallet recipients continue to work unchanged. See [App Fees — withdrawing your off-chain balance](/features/app-fees#withdraw-your-off-chain-balance).
 
 ## 2026-10-28 — Rate limits shared across all API keys in an App
 
 **Behavior change** — All authenticated endpoints: rate-limit and burst-allowance budgets are now scoped to the App rather than to the individual API key, so every active and rotated key in an App shares one budget per route. Previously, each key received its own counters, which allowed additional or rotated keys to multiply effective capacity. Elevated `/authorize` buckets now key on `(App, wallet)` with an aggregate per-App ceiling (previously `(API key, wallet)` with a per-API-key ceiling). Anonymous fallbacks, user/session rules, and pre-authentication `/access-tokens` limits are unchanged. See [Apps, API keys, and Rate Limits](/references/api/api-keys#default-rate-limits).
+
+## 2026-10-21 — Access tokens for browser and mobile clients
+
+**Added** — [`POST /access-tokens`](/references/api/create-access-token): exchanges an API key from an App with elevated rate limits for a 15-minute access token. Send the token as `Authorization: Bearer` from a browser or mobile client on supported endpoints. Token requests are rate limited per parent API key and client IP. See the [Access Tokens](/references/api/api_guides/access-tokens) guide.
 
 ## 2026-10-21 — `atlasvm` on `GET /chains` and optional native `currency`
 
@@ -208,6 +270,13 @@ description: "Record of breaking changes, deprecations, and notable additions to
 **Added** — `GET /requests/v3`: the recommended Requests API. It requires `x-api-key`, adds a broad filter/search/sort surface, and returns a cleaner, consolidated response. See the [migration guide](/references/api/api_guides/migrating-to-requests-v3).
 
 **Deprecated** — `GET /requests/v2` is deprecated as of today. It keeps working for now, but its rate limit will be progressively reduced each month until it is **fully retired on November 24, 2026**. Migrate to v3 before then — see the [sunset timeline](/references/api/api_guides/migrating-to-requests-v3#sunset-timeline).
+
+## 2026-07-15 — Solana ATA rent is a separate sponsorship component
+
+**Behavior change** — `POST /quote` and `POST /quote/v2`: with `subsidizeFees: true` and `rent` not selected in `sponsoredFeeComponents`, a fill that creates a Solana associated token account keeps the selected components sponsored and charges only the ATA rent to the user. Previously, the request was documented as falling back to user-paid fees for the whole fill. Rent is never sponsored by default; opt in by including `rent` in `sponsoredFeeComponents`. See [Solana Fee Sponsorship](/features/fee-sponsorship#solana-fee-sponsorship).
+
+**Deprecated** — `subsidizeRent` is now a compatibility alias that adds `rent` to `sponsoredFeeComponents`. Include `rent` in `sponsoredFeeComponents` instead.
+
 ## 2026-07-09 — Solana quote size check reserves compute-budget headroom
 
 **Behavior change** — `POST /quote/v2`: the Solana deposit-transaction size check on cross-chain Solana-origin quotes now reserves 60 bytes of headroom for the compute-budget instructions wallets and SDKs prepend at send time, so quotes are rejected when the compiled deposit transaction would exceed **1172 bytes** (1232 minus 60). Previously the check ran at the raw 1232-byte limit and could return `200` with calldata that no longer fit once the client added its compute-budget instructions. The `400` response body now names the effective limit and the reserved-bytes reason. Continue to use **`maxRouteLength`** or **`includedOriginSwapSources`** to keep transactions under the limit — see [Solana Support](/references/api/api_guides/solana#transaction-size-optimization).
