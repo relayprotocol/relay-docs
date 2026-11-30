@@ -78,6 +78,8 @@ Higher limits are available on request. They apply per App:
 
 `/requests/v3` has its own 20 rps bucket, separate from `/requests`. `/published-requests` has a separate bucket with the same limits listed above as `/requests/v3`; traffic to either endpoint does not consume the other's allowance.
 
+The two endpoints return different requests. [Get Requests](/references/api/get-requests) returns your own requests, and [Get Published Requests](/references/api/get-published-requests) returns a public subset across integrators.
+
 `/authorize` is bucketed by the `wallet` field in the request body alongside your App, so concurrent authorizations from different end-users don't compete for the same bucket. The aggregate per-App ceiling still applies across all wallets and bounds total volume of the on-chain authorization path.
 
 To request higher limits, get in touch through the support widget in the [Relay Dashboard](https://dashboard.relay.link).
