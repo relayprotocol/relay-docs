@@ -19,6 +19,18 @@ If 1 USDT = 1.0000 USDC, that's 99.97 USDT <br/>
 If 1 USDT = 0.9995 USDC, that's 100.02 USDT <br/>
 If 1 USDT = 1.0005 USDC, that's 99.92 USDT
 
+## Choose based on your goal
+
+`fixedRate` and `subsidizeFees` are independent quote settings. You can use either one on its own, or both together.
+
+| Your goal | Setting | What the user receives |
+| --- | --- | --- |
+| Pin the conversion rate (for example a 1:1 fixed-rate stablecoin conversion) | `fixedRate` | The pinned pre-fee amount, with the Relay fee deducted unless you also sponsor it |
+| Pay the fees so the user keeps the full market-rate output | `subsidizeFees` | The market-rate amount with no fee deducted. The rate still moves with the market |
+| Guarantee an exact output, such as 100 USDC in and 100 USDT out | `fixedRate` and `subsidizeFees` together | The pinned amount with no fee deducted |
+
+Fixed rates need per-key enablement and a linked Fee Sponsorship wallet. See [Fixed Rates](#fixed-rates) for setup and [Fee Sponsorship](/features/fee-sponsorship) for how sponsored fees are charged to your App Balance.
+
 ## Price Stabilization Options
 
 Relay supports multiple options for stabilizing prices for better UX:
