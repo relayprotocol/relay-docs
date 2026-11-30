@@ -5,7 +5,7 @@ description: "Interpret and recover from quote errors in your integration"
 
 When calling the `/quote/v3` endpoint, various errors may be returned depending on request conditions, user input, or internal routing logic. This guide outlines the possible error codes, their meanings, and how to handle them.
 
-Every `/quote/v3` error, on every status code, has the same shape: `{ message, errorCode, requestId? }`. `errorCode` is always set, and `requestId` is set when the error happened after a request id was assigned. `5xx` errors carry a generic `message`, so handle errors by `errorCode`.
+Every `/quote/v3` error, on every status code, has the same shape: `{ message, errorCode, errorData?, requestId? }`. `errorCode` is always set, `requestId` is set when the error happened after a request id was assigned, and `errorData` is set only on specific error codes (today: `AMOUNT_TOO_HIGH`). `5xx` errors carry a generic `message`, so handle errors by `errorCode`.
 
 <Tip>Looking for errors that occur after a request is submitted? See [Handling Execution Errors](/references/api/api_core_concepts/execution-errors) for fill and refund failure reasons.</Tip>
 
@@ -15,7 +15,7 @@ These are known validation and routing issues that developers should gracefully 
 
 | Error Code                                    | Description                                                                |
 | --------------------------------------------- | -------------------------------------------------------------------------- |
-| `AMOUNT_TOO_HIGH`                             | The requested quote amount exceeds the maximum configured for the selected token pair. Reduce the amount (or split into smaller quotes) and retry. |
+| `AMOUNT_TOO_HIGH`                             | The requested quote amount exceeds the maximum configured for the selected token pair. The response carries `errorData.maxAmountUsd` — the pair's approximate maximum quote amount in USD at the current price, as a decimal string (e.g. `"1686.03"`). The field is omitted when the cap cannot be priced; treat it as approximate and do not use it as a hard guarantee. Reduce the amount (or split into smaller quotes) and retry. |
 | `AMOUNT_TOO_LOW`                              | The amount provided is below the minimum threshold required for a quote.   |
 | `BLOCKED_WALLET_ADDRESS`                      | An address in the quote (sender, recipient, `refundTo`, `recoveryAddress`, or an app fee recipient) failed [wallet screening](/security/transaction-screening), so no quote is returned. Distinct from the fill-time [`BLOCKED_WALLET`](/references/api/api_core_concepts/execution-errors) failure. |
 | `CHAIN_DISABLED`                              | The origin or destination chain is currently disabled or unsupported.      |
@@ -122,6 +122,19 @@ These indicate infrastructure or downstream failures and are not common:
   "requestId": "0x..."
 }
 ```
+
+### Amount Too High
+
+```json
+{
+  "message": "Quote amount exceeds the maximum for this pair (max about $1,686)",
+  "errorCode": "AMOUNT_TOO_HIGH",
+  "errorData": { "maxAmountUsd": "1686.03" },
+  "requestId": "0x..."
+}
+```
+
+`maxAmountUsd` is approximate (pair config and price are each served from short-lived caches) and is omitted when no USD price is available for the capped side.
 
 ### Solana Transaction Too Large
 
