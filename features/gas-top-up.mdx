@@ -10,7 +10,9 @@ Gas top-up automatically includes a small amount of the destination chain's nati
 To enable gas top-up in your quote request:
 
 - Set `topupGas` to `true`
-- Optionally specify the gas amount using `topupGasAmount`
+- Optionally specify the gas amount using `topupGasAmount` (USD with 6 decimals, e.g. `1000000` = $1). Defaults to `2000000` ($2) and is capped at `10000000` ($10).
+
+A `topupGasAmount` above `10000000`, or a negative or non-numeric value, is rejected with `400` and `errorCode: "INVALID_GAS_TOPUP_AMOUNT"` when `topupGas` is `true` or `useDepositAddress` is set. The value is ignored when neither is set.
 
 ## Checking Gas Top-Up Support
 

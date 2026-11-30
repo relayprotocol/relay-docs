@@ -3,7 +3,9 @@ title: "Handling Quote Errors"
 description: "Interpret and recover from quote errors in your integration"
 ---
 
-When calling the `/quote/v2` endpoint, various errors may be returned depending on request conditions, user input, or internal routing logic. This guide outlines the possible error codes, their meanings, and how to handle them.
+When calling the `/quote/v3` endpoint, various errors may be returned depending on request conditions, user input, or internal routing logic. This guide outlines the possible error codes, their meanings, and how to handle them.
+
+Every `/quote/v3` error, on every status code, has the same shape: `{ message, errorCode, requestId?, errorData? }`. `errorCode` is always set, and `requestId` is set when the error happened after a request id was assigned. `errorData` only appears on `400` errors caused by a contract revert; see [Contract revert details](#contract-revert-details). `5xx` errors carry a generic `message`, so handle errors by `errorCode`.
 
 <Tip>Looking for errors that occur after a request is submitted? See [Handling Execution Errors](/references/api/api_core_concepts/execution-errors) for fill and refund failure reasons.</Tip>
 
@@ -19,6 +21,7 @@ These are known validation and routing issues that developers should gracefully 
 | `CHAIN_DISABLED`                              | The origin or destination chain is currently disabled or unsupported.      |
 | `EXTRA_TXS_NOT_SUPPORTED`                     | Extra transactions are not supported for this trade type.                  |
 | `FORBIDDEN`                                   | User does not have the required role or permission.                        |
+| `INPUT_TOKEN_NOT_TRANSFERABLE`                | For permit-based swaps (Permit2 and EIP-3009): the input token cannot be transferred from the user's wallet at the full quote amount — most often a wallet-level blacklist, a honeypot balance, or a token-wide transfer restriction. The response `message` carries the decoded revert reason reported by the token. Returned before the user signs the permit; only applies to permit-based origin swaps. |
 | `INSUFFICIENT_FUNDS`                          | The user's wallet does not have enough balance to perform the swap.        |
 | `INSUFFICIENT_LIQUIDITY`                      | There is not enough liquidity available to complete the swap.              |
 | `INVALID_ADDRESS`                             | The provided user or recipient address is not valid for the target chain.  |
@@ -41,7 +44,7 @@ These are known validation and routing issues that developers should gracefully 
 | `SOLANA_TX_TOO_LARGE`                         | The compiled Solana deposit transaction exceeds Solana's 1232-byte wire limit and cannot be signed or broadcast. The response `message` reports the measured size and how many bytes it lands over. For ways to reduce this error, see [Solana Support](/references/api/api_guides/solana#transaction-size-optimization). |
 | `SWAP_IMPACT_TOO_HIGH`                        | The swap's price impact exceeds acceptable thresholds. See [Overriding Price Impact Protection](#overriding-price-impact-protection). |
 | `UNAUTHORIZED`                                | The user is not authenticated or lacks valid authorization.                |
-| `UNAUTHORIZED_QUOTE`                          | The quote request includes a `referrer` but no valid `x-api-key` header.   |
+| `UNAUTHORIZED_QUOTE`                          | The quote request has no valid API key or access token. `/quote/v3` returns it with HTTP `401` on every unauthenticated request. |
 | `UNSUPPORTED_CHAIN`                           | The specified chain is not supported by the platform.                      |
 | `UNSUPPORTED_CURRENCY`                        | The specified currency is not supported for input or output, or the token pair cannot be priced. |
 | `UNSUPPORTED_EXECUTION_TYPE`                  | The execution type used is not supported for fee estimation or execution.  |
@@ -72,7 +75,7 @@ To accept the impact and receive the quote anyway, pass **`overridePriceImpact`*
 ```
 
 <Warning>
-With the override enabled, the quoted output can be far below the reference value of the input. Surface **`details.totalImpact`** from the quote response in your UI and require explicit user confirmation before execution. The override only bypasses the impact check — it does not help when no route is returned at all (`NO_SWAP_ROUTES_FOUND`).
+With the override enabled, the quoted output can be far below the reference value of the input. Surface **`details.totalImpact`** from the quote response in your UI and require explicit user confirmation before execution. `details.totalImpact` is `null` when Relay has no USD price for the input or output token; show the impact as unknown rather than zero. The override only bypasses the impact check — it does not help when no route is returned at all (`NO_SWAP_ROUTES_FOUND`).
 </Warning>
 
 ---
@@ -88,6 +91,37 @@ These indicate infrastructure or downstream failures and are not common:
 | `UNKNOWN_ERROR`                  | An unclassified or unexpected error occurred.                             |
 | `SWAP_QUOTE_FAILED`              | Failed to calculate a quote, possibly due to third-party pricing failure. |
 | `PERMIT_FAILED`                  | Permit signature validation failed for token approvals.                   |
+
+---
+
+## Contract revert details
+
+When a quote fails because a call on an EVM destination chain reverted, and the node returned revert data, the `400` response includes **`errorData.revert`** with the decoded revert. It uses the same format as the `details.revert` object of [`/execute` simulation errors](/features/gasless-execution#handling-simulation-errors):
+
+```typescript
+type QuoteV3Error = {
+  message: string;
+  errorCode: string;
+  requestId?: string;
+  errorData?: {
+    revert: {
+      type: "errorString" | "panic" | "customError" | "unknownCustomError" | "empty";
+      label: string;
+      message: string;
+      selector?: string;
+      name?: string;
+      args?: Record<string, string>;
+      rawArgsHex?: string;
+    };
+  };
+};
+```
+
+- **`type`** says how the revert data was decoded: a `require` message (`errorString`), a Solidity panic (`panic`), a known or unknown custom error, or a revert without data (`empty`).
+- **`label`** classifies the revert, such as `SLIPPAGE`, `TRANSFER_AMOUNT_EXCEEDS_BALANCE`, or `EXECUTION_REVERTED`. A custom error Relay can't map uses `UNKNOWN_CUSTOM_ERROR_<selector>` and includes **`rawArgsHex`**. More labels may be added.
+- **`message`** describes the revert in readable form, such as the `require` message or the meaning of a panic code.
+
+`errorData` is never returned with `401`, `403`, `415`, `429`, or `5xx` errors, for non-EVM destinations, or when the failure was a transient RPC error such as `REQUEST_TIMED_OUT` or `RPC_HTTP_ERROR`. Keep handling errors by `errorCode`, and use `errorData.revert` to show or log why the call reverted.
 
 ---
 
@@ -117,7 +151,16 @@ These indicate infrastructure or downstream failures and are not common:
 {
   "message": "Destination transaction failed",
   "errorCode": "DESTINATION_TX_FAILED",
-  "errorData": "execution reverted"
+  "requestId": "0x...",
+  "errorData": {
+    "revert": {
+      "type": "errorString",
+      "label": "SLIPPAGE",
+      "message": "Min return not reached",
+      "selector": "0x08c379a0",
+      "name": "Error"
+    }
+  }
 }
 ```
 
