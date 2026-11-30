@@ -81,6 +81,19 @@ mode: "center"
 
 </Update>
 
+<Update label="2026-11-23" tags={["API"]}>
+
+### API
+
+**Added**
+
+- [`POST /quote/v3`](/references/api/get-quote-v3): a new quote endpoint that returns flattened execution `steps` alongside a named fee breakdown (`execution`, `swap`, `platform`, `app`, `sponsored`) sharing the shape used by [`GET /requests/v3`](/references/api/get-requests). Wallet-paid origin gas is reported separately in `originGas`. `warnings` is present when a requested `fixedRate` was not applied (code `FIXED_RATE_NOT_APPLIED`) and omitted otherwise. Authentication is required on every request — pass `x-api-key` or an `authorization` bearer token. Permit continuations from v3 quotes point at `/execute/permits/v2`. `POST /quote` and `POST /quote/v2` are unchanged.
+- [`POST /execute/permits/v2`](/references/api/execute-permits-v2): a new permit-submission endpoint that returns the same flattened `steps` shape as `/quote/v3` and a structured error envelope (`{ message, errorCode, errorData? }`) with `errorData` populated for approval and balance failures. The `kind` body field accepts the standard permit kinds and, for the two-signature EIP-3009 flow on approval proxy 3.1+, `multicall-authorization` (post the multicall-authorization signature first, then the `eip3009` signature). `api` (`bridge` | `swap` | `user-swap`) is required for `permit2` and `eip3009` and optional otherwise. `POST /execute/permits` is unchanged.
+- `POST /quote/v3`: new `sponsoredFeeComponents` request field selects which fee components the sponsor pays when `subsidizeFees=true`. Accepts a non-empty, unique subset of `execution`, `swap`, `platform`, `app`, `rent`. Defaults to `execution`, `swap`, `platform`, and `app` when omitted; `rent` remains user-paid unless explicitly selected. Use `platform` as the component name — the legacy `relay` name is not accepted on v3. The deprecated `subsidizeRent` boolean still works as a compatibility alias that adds `rent` to the set.
+- `POST /quote/v3`: new `subsidizationBps` request field (0–10000) sets the share of each sponsored fee component the sponsor covers. Defaults to full coverage when omitted; the user pays the remainder. Applied before `maxSubsidizationAmount`, which still caps the sponsor's total.
+
+</Update>
+
 <Update label="2026-11-19" tags={["API"]}>
 
 ### API
@@ -88,10 +101,17 @@ mode: "center"
 **Behavior change**
 
 - Relay will gradually move a share of new Solana requests to a new solver wallet. If your integration hardcodes, allowlists, or tracks the current solver address `F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe`, add `4KdsvcEJ2JakGhbZtMFyFZdWbt9unisT5LeCm8FmSJY3` alongside it before the rollout. Keep both addresses during the transition. The Solana `solverAddresses` array in [`GET /chains`](/references/api/get-chains) is the source for the current list. Relay will announce the rollout timing separately.
+- [`GET /intents/status/v3`](/references/api/get-intents-status-v3) and the `request.status.updated` webhook: permit-relay failures that occur before the origin deposit now report a classified `failReason` (for example `SIGNATURE_EXPIRED`, or a code decoded from the revert data) instead of always returning `"UNKNOWN"`, and the `request.status.updated` webhook is now sent for these failures. Previously no webhook was emitted when a permit failed before a processed request existed, and `failReason` fell back to `"UNKNOWN"` because classification only ran on processed requests. `details.revertReason` continues to carry the decoded revert text where available. The `failReason` enum is unchanged — see [Handling Execution Errors](/references/api/api_core_concepts/execution-errors) for the full list.
 
 </Update>
 
-<Update label="2026-11-18" tags={["SDK"]}>
+<Update label="2026-11-18" tags={["API", "SDK"]}>
+
+### API
+
+**Behavior change**
+
+- `POST /fast-fill`: the optional `solverInputCurrencyAmount` body field is now bounded by the quote and cannot exceed the quoted `amount`. For an **EXACT_INPUT** or **EXPECTED_OUTPUT** quote with an origin swap the value must fall within `[minimumAmount, amount]` (inclusive); for a fixed-payout quote (**EXACT_OUTPUT**, or integrator fixed-bps in exact-output mode) or any quote without an origin swap the value must equal `amount`. Values outside those bounds — including an observed amount above the quote (positive slippage) — return `400`. Omitting the field continues to default to the quoted `amount`, which is the recommended path. Fast fills that already send the quoted `amount` (the dominant pattern, including EXACT_OUTPUT stablecoin routes) are unaffected. See [Fast Fill](/features/fast-fill) and the [Fast Fill API reference](/references/api/fast-fill).
 
 ### RelayKit
 
@@ -126,7 +146,14 @@ mode: "center"
 
 </Update>
 
-<Update label="2026-11-16" tags={["SDK", "UI Kit", "Adapters"]}>
+<Update label="2026-11-16" tags={["API", "SDK", "UI Kit", "Adapters"]}>
+
+### API
+
+**Added**
+
+- `POST /quote` and `POST /quote/v2`: the response gains an optional top-level `warnings` array, omitted when there is nothing to report. Each entry is an object with a `code` (UPPER_SNAKE_CASE) and a human-readable `message`; both are always set. The only code today is `FIXED_RATE_NOT_APPLIED`, so a response without `warnings` does not confirm that other request parameters were applied. More codes may be added, so handle codes you do not recognize. Responses are unchanged unless a warning applies.
+- `POST /quote` and `POST /quote/v2`: `warnings` contains **`FIXED_RATE_NOT_APPLIED`** on `200` responses when the request included a `fixedRate` and the quote was not priced at it. The warning reports the outcome, not the reason, and the quote is still returned. Quotes priced at the requested fixed rate do not carry the warning. Requests on an eligible route from an API key that is not enabled for fixed-rate quotes continue to be rejected with `400` as before. The warning also applies to same-chain transfers where the input and output currency are the same (`details.operation` is `send`). `details.isFixedRate` is always `true` on those transfers, as it was before this change, so read `warnings` rather than `details.isFixedRate` alone to learn whether your rate was applied. See [Fixed Rates](/features/price-stabilization#fixed-rates).
 
 ### RelayKit
 
@@ -172,7 +199,13 @@ mode: "center"
 
 </Update>
 
-<Update label="2026-11-06" tags={["UI Kit"]}>
+<Update label="2026-11-06" tags={["API", "UI Kit"]}>
+
+### API
+
+**Added**
+
+- `POST /quote` and `POST /quote/v2`: permit-based origin swaps (Permit2 and EIP-3009) are now checked at quote time to confirm the input token can leave the user's wallet. When the token blocks the transfer at the full quote amount — wallet blacklist, honeypot balance, token-wide transfer restriction — the quote is rejected with `400` and `errorCode: "INPUT_TOKEN_NOT_TRANSFERABLE"`. The response `message` includes the decoded revert reason reported by the token. The check runs before the user is asked to sign the permit, so previously the same condition surfaced only as a failed fill with a `TRANSFER_FROM_FAILED` revert. Non-permit flows, quotes for users who do not currently hold the full input amount, and quotes where the transferability check cannot be completed are unaffected. See [Handling Quote Errors](/references/api/api_core_concepts/handling-errors).
 
 ### RelayKit
 
