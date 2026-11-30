@@ -420,23 +420,43 @@
     },
     {
       "source": "/references/sdk/bridging/fetching-a-quote",
-      "destination": "/guides/bridging"
+      "destination": "/references/relay-kit/sdk/actions/getQuote"
     },
     {
       "source": "/how-it-works/fees",
       "destination": "/references/api/api_core_concepts/fees"
     },
     {
+      "source": "/how-it-works/relay-protocol",
+      "destination": "/references/protocol/overview"
+    },
+    {
+      "source": "/how-it-works/refunds",
+      "destination": "/references/api/api_core_concepts/refunds"
+    },
+    {
+      "source": "/guides/eip-7702",
+      "destination": "/features/gasless-swaps"
+    },
+    {
+      "source": "/resources/contract-addresses",
+      "destination": "/references/api/api_resources/contract-addresses"
+    },
+    {
+      "source": "/resources/ofac-sanctions",
+      "destination": "/security/transaction-screening"
+    },
+    {
       "source": "/references/sdk/bridging/executing-a-bridge",
-      "destination": "/guides/bridging"
+      "destination": "/references/relay-kit/sdk/actions/execute"
     },
     {
       "source": "/references/sdk/swapping/fetching-a-quote",
-      "destination": "/guides/swapping"
+      "destination": "/references/relay-kit/sdk/actions/getQuote"
     },
     {
       "source": "/references/sdk/swapping/executing-a-swap",
-      "destination": "/guides/swapping"
+      "destination": "/references/relay-kit/sdk/actions/execute"
     },
     {
       "source": "/references/api/core",
