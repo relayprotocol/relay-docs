@@ -14,7 +14,7 @@ Fee sponsorship covers all destination chain fees (including gas topup amounts),
 </Note>
 
 <Info>
-Fee Sponsorship does not pin the exchange rate. A sponsored USDC to USDT swap still settles at the market rate, so the user can receive slightly more or less than a 1:1 amount. To guarantee a fixed rate or an exact 1:1 stablecoin conversion, use `fixedRate`, alone or together with `subsidizeFees`. See [Price Stabilization](/features/price-stabilization#choose-based-on-your-goal).
+Fee Sponsorship does not pin the exchange rate. A sponsored USDC to USDT swap still settles at the market rate, so the user can receive slightly more or less than a 1:1 amount. To pin the rate, use `fixedRate`. To guarantee an exact 1:1 output, combine `fixedRate` with full fee sponsorship, since a fixed rate on its own pins the pre-fee amount and the Relay fee still comes out of it. See [Price Stabilization](/features/price-stabilization#choose-based-on-your-goal).
 </Info>
 
 ## Requirements

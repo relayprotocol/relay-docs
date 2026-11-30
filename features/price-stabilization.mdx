@@ -29,6 +29,8 @@ If 1 USDT = 1.0005 USDC, that's 99.92 USDT
 | Pay the fees so the user keeps the full market-rate output | `subsidizeFees` | The market-rate amount with no fee deducted. The rate still moves with the market |
 | Guarantee an exact output, such as 100 USDC in and 100 USDT out | `fixedRate` and `subsidizeFees` together | The pinned amount with no fee deducted |
 
+The "no fee deducted" rows assume full sponsorship. A spending cap (`maxSubsidizationAmount`), a share (`subsidizationBps`), or a `sponsoredFeeComponents` selection leaves the uncovered part of the fee with the user.
+
 Fixed rates need per-key enablement and a linked Fee Sponsorship wallet. See [Fixed Rates](#fixed-rates) for setup and [Fee Sponsorship](/features/fee-sponsorship) for how sponsored fees are charged to your App Balance.
 
 ## Price Stabilization Options
