@@ -17,7 +17,8 @@ Relay screens every address involved in a transaction:
 - **Recipient** — the wallet receiving funds on the destination chain.
 - **Refund address** — `refundTo`, if specified.
 - **Recovery address** — `recoveryAddress`, if specified.
-- **Fee recipients** — every [app fee](/features/app-fees) recipient.
+- **Fee recipients** — every [app fee](/features/app-fees) recipient on a quote.
+- **App-fee claim recipient** — the payout `recipient` on [`POST /app-fees/{wallet}/claim`](/references/api/claim-app-fees) and on `POST /execute/permits` when claiming an accrued App Balance. The claim recipient is screened at claim preparation and re-screened at claim execution, before any balance is debited.
 
 ## Screening Sources
 

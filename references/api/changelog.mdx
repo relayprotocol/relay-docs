@@ -3,6 +3,10 @@ title: "API Changelog"
 description: "Record of breaking changes, deprecations, and notable additions to the Relay API"
 ---
 
+## 2026-11-30 — App-fee claim recipient screened at preparation and execution
+
+**Behavior change** — `POST /app-fees/{wallet}/claim` and `POST /execute/permits` (with `kind: "claim"`): the claim `recipient` is now checked against Relay's [wallet screening](/security/transaction-screening) in addition to the existing payout-target validity check. A blocked recipient is rejected with `400`, `message: "This address is blocked and cannot be used for transactions"`, and `errorCode: "BLOCKED_WALLET_ADDRESS"` — at claim preparation before authorization is issued, and again at claim execution before any balance is debited. A recipient that becomes blocked between preparation and execution is rejected at execution, and the claim must be prepared again. Previously only payout-target validity (shape, burn alias, deposit-address registry) was checked on this flow. The `400` response schema on `POST /app-fees/{wallet}/claim` now documents `errorCode`; `POST /execute/permits` v1 continues to send `message` only on `400`, and `POST /execute/permits/v2` keeps the error code. See [App Fees — withdrawing your off-chain balance](/features/app-fees#withdraw-your-off-chain-balance) and [Transaction Screening](/security/transaction-screening).
+
 ## 2026-11-25 — `POST /quote/v3` returns `null` price impact when USD valuations are unknown
 
 **Behavior change** — `POST /quote/v3`: `details.totalImpact` and `details.swapImpact` are now `null` when either the input or output USD valuation is missing, non-finite, or non-positive, so clients can distinguish unknown price impact from a real zero. Previously these fields were returned as zero objects in the same cases. When both valuations are available, both fields are returned as before, including a genuine zero. Treat `null` as unknown rather than zero, as you already do for `amountUsd` on currency amounts. See the [Required fields](/references/api/api_guides/migrating-to-quote-v3#what-changed) section of the migration guide.
