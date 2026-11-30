@@ -84,7 +84,7 @@ Once rate limits are reduced, `429` responses from a retiring endpoint return a 
 5. Match step ids `approve` and `authorize` instead of `approval`, `authorize1`, and `authorize2`.
 6. Read fees from the new `fees` object and origin gas from `originGas`, and allow `amountUsd`, `details.totalImpact`, and `details.swapImpact` to be `null`.
 7. Read `step.depositAddress` as an object.
-8. Handle errors by `errorCode`, and check `warnings` when you send `fixedRate`.
+8. Handle errors by `errorCode`, read contract reverts from the `errorData.revert` object instead of the `errorData` string, and check `warnings` when you send `fixedRate`.
 9. Poll status on `/intents/status/v3` and post signatures to `/execute/permits/v2`, following the endpoints in each step.
 
 ## Request changes
@@ -373,7 +373,28 @@ Every response change, in the order you are likely to hit it.
 
     `errorCode` is always set. `requestId` is set when the error happened after a request id was assigned. When no specific code applies, `401` returns `UNAUTHORIZED_QUOTE`, `403` returns `FORBIDDEN`, `429` returns `RATE_LIMITED`, `503` returns `SERVICE_UNAVAILABLE`, other `4xx` return `INVALID_REQUEST_PARAMS`, and other `5xx` return `UNKNOWN_ERROR`. `5xx` errors carry a generic `message`, so rely on `errorCode`.
 
-    The `400` fields `errorData`, `approxSimulatedBlock`, and `failedCallData` are no longer returned. See [Handling Errors](/references/api/api_core_concepts/handling-errors).
+    A `400` error can also include `errorData.revert` when the quote failed because a call on an EVM destination chain reverted and the node returned revert data. `/quote/v2` returned `errorData` as the raw revert string with `DESTINATION_TX_FAILED`; `/quote/v3` returns it decoded, in the same format as the `details.revert` object of [`/execute` simulation errors](/features/gasless-execution#handling-simulation-errors):
+
+    ```json
+    {
+      "message": "Destination transaction failed",
+      "errorCode": "DESTINATION_TX_FAILED",
+      "requestId": "0x…",
+      "errorData": {
+        "revert": {
+          "type": "errorString",
+          "label": "SLIPPAGE",
+          "message": "Min return not reached",
+          "selector": "0x08c379a0",
+          "name": "Error"
+        }
+      }
+    }
+    ```
+
+    `errorData` is never returned with other status codes, or when the failure was a transient RPC error. Keep handling errors by `errorCode`, and use `errorData.revert` to show or log why the call reverted.
+
+    The `400` fields `approxSimulatedBlock` and `failedCallData` are no longer returned. See [Handling Errors](/references/api/api_core_concepts/handling-errors#contract-revert-details).
   </Accordion>
 </AccordionGroup>
 
@@ -491,7 +512,7 @@ The response is `{ message, steps? }`. When the permit starts a transaction the 
 
 `api` is required when `kind` is `permit2` or `eip3009`; the step's `post.body` already includes it. A signature that can't be verified returns `400` with `errorCode: "INVALID_SIGNATURE"`.
 
-Errors follow the v3 shape. `4xx` errors can include an `errorData` object, such as the `required` and `available` amounts for an allowance or balance error.
+Errors have the same `message`, `errorCode`, and `requestId` fields as `/quote/v3` errors. Instead of `errorData.revert`, `4xx` errors can include an `errorData` object with the `required` and `available` amounts for an allowance or balance error.
 
 `/quote` and `/quote/v2` steps keep posting to `/execute/permits` until those endpoints retire.
 
