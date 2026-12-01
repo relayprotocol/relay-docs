@@ -3,6 +3,10 @@ title: "API Changelog"
 description: "Record of breaking changes, deprecations, and notable additions to the Relay API"
 ---
 
+## 2026-12-01 — Call quotes above $100 subject to the swap-impact guard
+
+**Behavior change** — `POST /quote`, `POST /quote/v2`, and `POST /quote/v3`: quote requests that include a `txs` array (call quotes) are now routed through the existing `> 30%` swap-impact guard whenever the input amount's USD value is strictly greater than **$100**. Affected requests are rejected with `400` and `errorCode: "SWAP_IMPACT_TOO_HIGH"` (or `GAS_IMPACT_TOO_HIGH` on cross-chain quotes where relayer gas accounts for most of the impact), matching the error surface non-call quotes already see. Call quotes whose input USD value is missing, zero, or at or below $100 are unaffected and remain exempt from the check. Set `overridePriceImpact: true` to accept and receive the quote anyway — see [Overriding Price Impact Protection](/references/api/api_core_concepts/handling-errors#overriding-price-impact-protection). Previously, any call quote bypassed this guard at any size.
+
 ## 2026-12-01 — `UNSUPPORTED_SIGNATURE` on ERC-6492 permit submissions
 
 **Added** — `POST /execute/permits` and `POST /execute/permits/v2`: permit submissions whose signature is wrapped with the ERC-6492 magic suffix (used by undeployed smart accounts to produce counterfactual signatures) are now rejected with `400`, `errorCode: "UNSUPPORTED_SIGNATURE"`, and a message explaining that ERC-6492 signatures from undeployed smart accounts are not supported for permit execution and recommending a new quote with `usePermit: false`. Applies to the `permit2`, `eip3009`, and `multicall-authorization` permit kinds. Previously these failed verification and returned a generic `message: "Invalid signature"` (with no `errorCode` on v1, and `errorCode: "INVALID_SIGNATURE"` on v2). Non-ERC-6492 signature failures continue to return the existing `Invalid signature` response unchanged. Valid EOA signatures and deployed ERC-1271 contracts are not affected. See [Submitting permits](/references/api/api_guides/migrating-to-quote-v3#submitting-permits).
