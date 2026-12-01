@@ -58,7 +58,7 @@ Automatic refunds require **`refundTo`** to be set and a refundable balance larg
 ## What if the recipient returns the funds after a fill?
 A request can succeed and its funds can still come back later. This happens when the receiving address, for example an exchange deposit address, rejects the deposit and sends it back to the address that delivered it. The return is a separate transfer, so the request stays `success` and Relay does not refund it automatically.
 
-Whether the funds can be recovered depends on which address delivered them. A solver sends a plain token transfer to a wallet directly from one of the [solver addresses](/references/api/api_resources/contract-addresses#solver-addresses); see [Contract Compatibility](/references/api/api_core_concepts/contract-compatibility#general-overview) for how fills execute. Funds returned to a solver address can be forwarded to the user, so contact Support.
+Whether the funds can be recovered depends on which address delivered them. A solver sends a plain token transfer to a wallet directly from one of the [solver addresses](/references/api/api_resources/contract-addresses#solver-addresses); see [Contract Compatibility](/references/api/api_core_concepts/contract-compatibility#general-overview) for how fills execute. Funds returned to a solver address can be forwarded to the user, so contact [Support](/resources/support).
 
 When the fill includes a destination swap or other calls, or sends native tokens to a smart contract, the funds are delivered through the [router contract](/references/api/api_resources/contract-addresses#contract-versions). The router holds no balance by design, and anyone can sweep tokens left on it. Funds returned to the router usually cannot be recovered.
 
