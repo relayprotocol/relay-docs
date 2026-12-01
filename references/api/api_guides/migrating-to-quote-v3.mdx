@@ -510,7 +510,7 @@ The response has `steps: []`, no `protocol` object, and the v3 `fees`, `originGa
 
 The response is `{ message, steps? }`. When the permit starts a transaction the wallet must send, such as the swap in a same-chain permit swap, `steps` holds that step in the v3 flat shape. Its `data` includes `gas` and either `maxFeePerGas` and `maxPriorityFeePerGas` or `gasPrice`, and its `check` points to `/intents/status/v3`. Run it before the remaining quote steps.
 
-`api` is required when `kind` is `permit2` or `eip3009`; the step's `post.body` already includes it. A signature that can't be verified returns `400` with `errorCode: "INVALID_SIGNATURE"`.
+`api` is required when `kind` is `permit2` or `eip3009`; the step's `post.body` already includes it. A signature that can't be verified returns `400` with `errorCode: "INVALID_SIGNATURE"`. An ERC-6492-wrapped signature from an undeployed smart account is rejected with `400` and `errorCode: "UNSUPPORTED_SIGNATURE"` on both `/execute/permits` and `/execute/permits/v2`; request a new quote with `usePermit: false` for that user.
 
 Errors have the same `message`, `errorCode`, and `requestId` fields as `/quote/v3` errors. Instead of `errorData.revert`, `4xx` errors can include an `errorData` object with the `required` and `available` amounts for an allowance or balance error.
 
