@@ -56,20 +56,17 @@ The refund currency can vary by route. Relay will always attempt to refund the u
 Automatic refunds require **`refundTo`** to be set and a refundable balance large enough to cover gas. A solver submits the refund when the route's checks permit it; completion depends on the origin chain. [Screening failures](/references/api/api_core_concepts/execution-errors) and other execution errors can prevent automatic refunds.
 
 ## What if the recipient returns the funds after a fill?
-A request can succeed and its funds can still come back later. This happens when the receiving address, often an exchange deposit address, rejects the deposit and sends it back to the address that delivered it. The return is a separate transfer, so the request stays `success` and Relay does not refund it automatically.
+A request can succeed and its funds can still come back later. This happens when the receiving address, for example an exchange deposit address, rejects the deposit and sends it back to the address that delivered it. The return is a separate transfer, so the request stays `success` and Relay does not refund it automatically.
 
-Where the returned funds land decides whether they can be recovered:
+Whether the funds can be recovered depends on which address delivered them. A solver sends a plain token transfer to a wallet directly from one of the [solver addresses](/references/api/api_resources/contract-addresses#solver-addresses); see [Contract Compatibility](/references/api/api_core_concepts/contract-compatibility#general-overview) for how fills execute. Funds returned to a solver address can be forwarded to the user, so contact Support.
 
-- **Returned to a solver address:** when a solver delivered the funds directly, the return reaches one of the [solver addresses](/references/api/api_resources/contract-addresses#solver-addresses). Contact Support to have the funds forwarded to the user.
-- **Returned to the Relay router:** when the funds were delivered through the [router contract](/references/api/api_resources/contract-addresses#contract-versions), for example after a destination swap, the return reaches the router. The router does not hold balances, and the next transaction through it sweeps any tokens left there, so these funds usually cannot be recovered.
+When the fill includes a destination swap or other calls, or sends native tokens to a smart contract, the funds are delivered through the [router contract](/references/api/api_resources/contract-addresses#contract-versions). The router holds no balance by design, and anyone can sweep tokens left on it. Funds returned to the router usually cannot be recovered.
 
 To request forwarding, send Support:
 
 - The request ID.
 - The return transaction hash.
 - The address and chain to forward the funds to, confirmed as belonging to the user.
-
-Support verifies the return and screens the addresses before sending anything. The forwarded amount can be lower than the returned amount because the transaction cost is deducted.
 
 This is a different case from `DESTINATION_TOKEN_TRANSFER_REJECTED` in [execution errors](/references/api/api_core_concepts/execution-errors), where the token itself rejects the transfer during the destination swap and the request fails.
 
