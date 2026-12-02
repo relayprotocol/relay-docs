@@ -68,7 +68,7 @@ App fees are supported on the following transaction types:
 
 You can verify that app fees are being collected correctly using the following endpoints:
 
-**Per-transaction:** Use `/requests/v2` which returns both `appFees` (the fee quoted to the user) and `paidAppFees` (the fee actually collected). If `appFees` is present but `paidAppFees` is empty or zero, the fee was not collected for that transaction. This is expected for refunded requests, which never accrue app fees. See [Fees on refunded requests](/references/api/api_core_concepts/refunds#fees-on-refunded-requests).
+**Per-transaction:** Use [`/requests/v3`](/references/api/get-requests), which returns `data.appFees.quoted` (the fee quoted to the user) and `data.appFees.actual` (the fee actually collected). If `quoted` is present but `actual` is empty or zero, the fee was not collected for that transaction. This is expected for refunded requests, which never accrue app fees. See [Fees on refunded requests](/references/api/api_core_concepts/refunds#fees-on-refunded-requests).
 
 **Accumulated balance:** Use `/app-fees/{address}/balances` to check your total accumulated app fee balance available for withdrawal.
 
@@ -118,10 +118,10 @@ To learn more about this API, see the [Get App Fee Balance](/references/api/get-
 
 ### Withdraw your off-chain balance
 
-To withdraw your app fees, use the app fees claim API. If using the API, the response will guide you through signing and submitting a message to the `/execute/permits` endpoint to verify ownership of your claim address. The SDK automates this process for you.
+To withdraw your app fees, use the app fees claim API. If using the API, the response will guide you through signing and submitting a message to the `/execute/permits/v2` endpoint to verify ownership of your claim address. The SDK automates this process for you.
 
 <Info>
-The claim `recipient` must be a wallet address that can receive payout. The API rejects claim recipients that are Relay deposit addresses, the zero address, well-known burn addresses, or otherwise unresolvable targets with `400 Invalid destination chain and/or recipient` — both when authorizing the claim and when submitting the signed permit. Omit `recipient` to default to the wallet that owns the balance.
+The claim `recipient` must be a wallet address that can receive payout. The API rejects claim recipients that are Relay deposit addresses, the zero address, well-known burn addresses, or otherwise unresolvable targets with `400 Invalid destination chain and/or recipient` — both when authorizing the claim and when submitting the signed permit. Claim recipients are also checked against Relay's [wallet screening](/security/transaction-screening) at both points, and a blocked recipient is rejected with `400` and `errorCode: "BLOCKED_WALLET_ADDRESS"`. Omit `recipient` to default to the wallet that owns the balance.
 </Info>
 
 <CodeGroup>
@@ -168,7 +168,7 @@ const { data } = await getClient().actions.claimAppFees({
                             "message": "0xa344c6123e3da9fc3f9c81edeab0b2eb39f2ea80ba54a6e0ad00123dc180619c"
                         },
                         "post": {
-                            "endpoint": "/execute/permits",
+                            "endpoint": "/execute/permits/v2",
                             "method": "POST",
                             "body": {
                                 "kind": "claim",
@@ -184,14 +184,14 @@ const { data } = await getClient().actions.claimAppFees({
 ```
 </CodeGroup>
 
-If you're using the API directly, you can then send a request to `/execute/permits` with the `requestId` and `signature` to claim your fees. An example request would be:
+If you're using the API directly, you can then send a request to `/execute/permits/v2` with the `requestId` and `signature` to claim your fees. An example request would be:
 
 ```bash cURL
 curl -X POST \
-  https://api.relay.link/execute/permits?signature=${signature} \
+  https://api.relay.link/execute/permits/v2?signature=${signature} \
   -H 'Content-Type: application/json' \
   -d '{
-    "kind": "request",
+    "kind": "claim",
     "requestId": "0xa344c6123e3da9fc3f9c81edeab0b2eb39f2ea80ba54a6e0ad00123dc180619c"
   }'
 ```

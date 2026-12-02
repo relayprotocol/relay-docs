@@ -19,6 +19,20 @@ If 1 USDT = 1.0000 USDC, that's 99.97 USDT <br/>
 If 1 USDT = 0.9995 USDC, that's 100.02 USDT <br/>
 If 1 USDT = 1.0005 USDC, that's 99.92 USDT
 
+## Choose based on your goal
+
+`fixedRate` and `subsidizeFees` are independent quote settings. You can use either one on its own, or both together.
+
+| Your goal | Setting | What the user receives |
+| --- | --- | --- |
+| Pin the conversion rate (for example a 1:1 fixed-rate stablecoin conversion) | `fixedRate` | The pinned pre-fee amount, with the Relay fee deducted unless you also sponsor it |
+| Pay the fees so the user keeps the full market-rate output | `subsidizeFees` | The market-rate amount with no fee deducted. The rate still moves with the market |
+| Guarantee an exact output, such as 100 USDC in and 100 USDT out | `fixedRate` and `subsidizeFees` together | The pinned amount with no fee deducted |
+
+The "no fee deducted" rows assume full sponsorship. A spending cap (`maxSubsidizationAmount`), a share (`subsidizationBps`), or a `sponsoredFeeComponents` selection leaves the uncovered part of the fee with the user.
+
+Fixed rates need per-key enablement and a linked Fee Sponsorship wallet. See [Fixed Rates](#fixed-rates) for setup and [Fee Sponsorship](/features/fee-sponsorship) for how sponsored fees are charged to your App Balance.
+
 ## Price Stabilization Options
 
 Relay supports multiple options for stabilizing prices for better UX:
@@ -528,6 +542,10 @@ Turning off `subsidizeFees` moves the Relay fee onto the user; it does not turn 
 Fixed rates work for stablecoins listed as solver currencies on the requested chain, such as USDC, USDC.e, USDT, USDe, USDH, mUSD, and DAI. Solvers supply this liquidity; the platform exposes supported currencies through each chain's **`solverCurrencies`** array in the [chains API](/references/api/get-chains). Check that array for current support rather than assuming the same inventory across chains.
 
 Use the enabled API key in the `x-api-key` header in the example below. Before executing, confirm the quote returns `details.isFixedRate: true`; for this sponsored `1:1` example, also confirm the input and output token amounts match after accounting for their decimals. Supported currencies alone do not confirm that your API key has fixed-rate access.
+
+If you send `fixedRate` and the quote is not priced at it, the request still succeeds and the response includes a top-level `warnings` array containing `{ "code": "FIXED_RATE_NOT_APPLIED", "message": "fixedRate was not applied to this quote." }`. The warning reports the outcome, not the reason. Before executing, confirm that `warnings` does not contain that code as well as checking `details.isFixedRate`.
+
+`details.isFixedRate` alone does not confirm that your rate was applied. It is always `true` on a same-chain transfer where the input and output currency are the same, which is also a case where the warning is returned.
 
 <CodeGroup>
 ```bash Request

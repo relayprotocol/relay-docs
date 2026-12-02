@@ -167,6 +167,7 @@
               "references/api/transactions-index",
               "references/api/transactions-single",
               "references/api/deposit-address-reindex",
+              "references/api/update-deposit-address",
               "references/api/get-app-fee-balances",
               "references/api/get-balance-events",
               "references/api/claim-app-fees",
@@ -188,7 +189,6 @@
               {
                 "group": "Deprecated",
                 "pages": [
-                  "references/api/get-requests-v2",
                   "references/api/get-price",
                   "references/api/get-config",
                   "references/api/get-intents-status",
@@ -376,11 +376,6 @@
       "twitter": "https://twitter.com/RelayProtocol"
     }
   },
-  "integrations": {
-    "intercom": {
-      "appId": "b09ps4q8"
-    }
-  },
   "contextual": {
     "options": [
       "copy",
@@ -394,6 +389,10 @@
     ]
   },
   "redirects": [
+    {
+      "source": "/references/api/get-requests-v2",
+      "destination": "/references/api/get-requests"
+    },
     {
       "source": "/references/protocol/guides/for-solvers",
       "destination": "/references/protocol/how-it-works"
@@ -420,23 +419,43 @@
     },
     {
       "source": "/references/sdk/bridging/fetching-a-quote",
-      "destination": "/guides/bridging"
+      "destination": "/references/relay-kit/sdk/actions/getQuote"
     },
     {
       "source": "/how-it-works/fees",
       "destination": "/references/api/api_core_concepts/fees"
     },
     {
+      "source": "/how-it-works/relay-protocol",
+      "destination": "/references/protocol/overview"
+    },
+    {
+      "source": "/how-it-works/refunds",
+      "destination": "/references/api/api_core_concepts/refunds"
+    },
+    {
+      "source": "/guides/eip-7702",
+      "destination": "/features/gasless-swaps"
+    },
+    {
+      "source": "/resources/contract-addresses",
+      "destination": "/references/api/api_resources/contract-addresses"
+    },
+    {
+      "source": "/resources/ofac-sanctions",
+      "destination": "/security/transaction-screening"
+    },
+    {
       "source": "/references/sdk/bridging/executing-a-bridge",
-      "destination": "/guides/bridging"
+      "destination": "/references/relay-kit/sdk/actions/execute"
     },
     {
       "source": "/references/sdk/swapping/fetching-a-quote",
-      "destination": "/guides/swapping"
+      "destination": "/references/relay-kit/sdk/actions/getQuote"
     },
     {
       "source": "/references/sdk/swapping/executing-a-swap",
-      "destination": "/guides/swapping"
+      "destination": "/references/relay-kit/sdk/actions/execute"
     },
     {
       "source": "/references/api/core",
