@@ -13,6 +13,10 @@ Fee Sponsorship allows you to cover the destination chain fees for your users' R
 Fee sponsorship covers all destination chain fees (including gas topup amounts), but **not** the origin chain gas fee. Users will still need to pay the gas required to submit their transaction on the origin chain.
 </Note>
 
+<Info>
+Fee Sponsorship does not pin the exchange rate. A sponsored USDC to USDT swap still settles at the market rate, so the user can receive slightly more or less than a 1:1 amount. To pin the rate, use `fixedRate`. To guarantee an exact 1:1 output, combine `fixedRate` with full fee sponsorship, since a fixed rate on its own pins the pre-fee amount and the Relay fee still comes out of it. See [Price Stabilization](/features/price-stabilization#choose-based-on-your-goal).
+</Info>
+
 ## Requirements
 
 Before you can sponsor transactions, you need:
@@ -301,6 +305,7 @@ App-fee payments and revenue-share payments both appear as a single event type, 
 
 ## Related Resources
 
+- [Price Stabilization](/features/price-stabilization) — Fixed rates and fee sponsorship for 1:1 stablecoin conversions
 - [App Fees](/features/app-fees) — Learn how to collect fees from your users
 - [Get Balance Events](/references/api/get-balance-events) — API reference for the balance event history
 - [Get App Fee Balances](/references/api/get-app-fee-balances) — API reference for checking balances
