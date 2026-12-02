@@ -375,11 +375,6 @@
       "twitter": "https://twitter.com/RelayProtocol"
     }
   },
-  "integrations": {
-    "intercom": {
-      "appId": "b09ps4q8"
-    }
-  },
   "contextual": {
     "options": [
       "copy",
