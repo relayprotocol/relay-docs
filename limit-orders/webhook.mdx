@@ -5,7 +5,7 @@ description: "Receive each new entry in a limit order's history as a signed webh
 hidden: true
 ---
 
-Relay posts `order.updated` to every endpoint of the order's app that is enabled and subscribed to the event, once for each new entry in the order's history. Contact the Relay team to set up `order.updated` webhooks for your app; they can't be configured in the Dashboard yet.
+Relay posts `order.updated` one time for each new entry in an order's history. It posts to every enabled endpoint of the order's app that subscribes to the event. To set up `order.updated` webhooks for your app, contact the Relay team. You can't set them up in the Dashboard yet.
 
 Shared objects, error codes, and limits are on the [Limit Orders API Reference](/limit-orders/api-reference).
 
@@ -25,15 +25,21 @@ Every entry has an `id` that is unique within the order (`event_<n>`), a `create
 | `type` | Other fields | Meaning |
 | --- | --- | --- |
 | `status` | `status`, `outcome` | The order's status changed; `outcome` is set when it closes. |
-| `deposit` | `state`, `recordId` | Relay's pull of the user's funds with the permit. |
-| `fill` | `state`, `recordId` | A fill of the order. |
-| `refund` | `state`, `recordId` | A refund of the pulled funds. |
+| `funding` | `state`, `recordId` | The user's funds left the wallet for the order: Relay's pull with the permit, or the user's transfer arriving. Shown as "Order funded". |
+| `sweep` | `state`, `recordId` | Relay took a part of the funds from the order's deposit address for a fill. |
+| `fill` | `state`, `recordId` | A fill of the order. An order that fills in parts has one for each fill. |
+| `refund` | `state`, `recordId` | A refund to `refundTo` of the funds of a fill that didn't go through. |
+| `return` | `state` | A return to `refundTo` of funds that no fill used, from the order's deposit address. |
+| `claim` | `state`, `recordId` | Relay credited the funds of a fill that didn't go through to the user's balance on Relay. |
+| `withdrawal` | `state`, `recordId` | The user withdrew a credited balance; see [Programmatic Withdrawals](/references/protocol/guides/withdrawals). |
 
-`state` is `started`, `succeeded`, or `failed`, and `recordId` is the Relay request id, also listed in `order.requestIds`. `claim` and `withdrawal` are reserved types.
+`state` is `started`, `succeeded`, or `failed`. `recordId` is the Relay request id, which `order.requestIds` also lists.
+
+A `return` entry has no `recordId`. A `funding` entry of an order with a deposit address has none either. Each amount on the order, such as `fundedAmount`, is the total of its entries in the `succeeded` state.
 
 ## Delivery
 
-- Webhooks carry `X-Signature-Timestamp` and `X-Signature-SHA256`, the HMAC-SHA256 of `<timestamp>.<body>` keyed with one of the app's active API keys. Verify against each active key, as for [request webhooks](/references/api/api_guides/webhooks#verification).
-- Relay retries a delivery that times out or gets a non-2xx response, with exponential backoff, so the same entry can reach an endpoint more than once. Entry ids are unique within an order, so deduplicate on the pair of `data.order.id` and `entry.id`.
-- Deliveries can arrive out of order. Order entries by the number in `entry.id`, since entries written together share a `createdAt`, and keep the `data.order` with the latest `updatedAt`.
+- Webhooks have the headers `X-Signature-Timestamp` and `X-Signature-SHA256`. The second header is the HMAC-SHA256 of `<timestamp>.<body>`, with one of the app's active API keys as the key. Verify it against each active key, as for [request webhooks](/references/api/api_guides/webhooks#verification).
+- Relay retries a delivery that times out or gets a non-2xx response, with exponential backoff. So the same entry can reach an endpoint more than one time. Entry ids are unique within an order. Remove duplicates on the pair of `data.order.id` and `entry.id`.
+- Deliveries can arrive out of order. Sort entries by the number in `entry.id`, because entries written together have the same `createdAt`. Keep the `data.order` with the latest `updatedAt`.
 - Entries from before an endpoint subscribed aren't sent.
