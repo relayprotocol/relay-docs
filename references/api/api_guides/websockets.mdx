@@ -35,13 +35,17 @@ Refer to the guide below on how to integrate the websocket into your application
 
 ## **Authentication**
 
-The Websocket Service uses an API key for authentication and is available at the following URL `wss://ws.relay.link`
+The Websocket Service is available at `wss://ws.relay.link`. An [API key](/references/api/api-keys) is optional: it raises your connection and subscription limits, but it does not change which requests you can subscribe to.
 
-To connect using an API key, provide your API key as a query param in the connection url:
+To connect with an API key, provide it as a query param in the connection url:
 
 ```
 const wss = new ws(`wss://ws.relay.link?apiKey=${YOUR_API_KEY}`);
 ```
+
+**Without an API key** — Relay accepts the connection at the lowest tier, with limits counted per IP address: 5 concurrent connections and 5 subscriptions per connection. An unknown or invalid key is not rejected; Relay treats the connection as keyless.
+
+**What a subscription can see** — Every `request.status.updated` subscription must name the request `id` it wants. Anyone who knows a request id can follow its status, with or without an API key. The request id, not the API key, is what scopes a subscription, so treat status events as visible to anyone holding the id and do not rely on the key to keep them private.
 
 <Warning>
 **The websocket server needs to restart to deploy updates**
