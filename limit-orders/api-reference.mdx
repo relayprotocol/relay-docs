@@ -45,7 +45,7 @@ Each endpoint page lists every field of the Order object from the API spec. The 
 | `funding` | Who moves the funds, and when |
 | --- | --- |
 | `pull_at_fill` | Relay, with the user's permit, when the order fills. The default. |
-| `pull_near_fill` | Relay, with the user's permit, when the all-in price has moved 99% of the way to the limit price, or the stop price on a stop order, from the first price check. |
+| `pull_near_fill` | Relay, with the user's permit, when the all-in price is close to the limit price, or the stop price on a stop order. |
 | `pull_at_create` | Relay, with the user's permit, right after the user signs. |
 | `push_at_create` | The user, with a transfer to the order's deposit address. |
 
@@ -115,7 +115,7 @@ Each amount is the total of the succeeded movements of its kind, in base units.
 | --- | --- | --- |
 | **fundedAmount** | Funds that left the wallet for the order, by a pull or a transfer | The currency spent |
 | **filledAmount** | What the recipient received, over every fill | The destination currency |
-| **refundedAmount** | Funds of a fill that didn't go through, refunded to `refundTo`, net of the refund's gas | The currency Relay held |
+| **refundedAmount** | Funds of a fill that didn't go through, refunded to `refundTo`, net of the refund's gas | The currency Relay held: usually the currency spent, or a stablecoin on the origin chain on a sell of a token that Relay doesn't hold |
 | **returnedAmount** | Funds that no fill used, returned from the deposit address to `refundTo` | The currency spent |
 | **withdrawnAmount** | Funds that the user withdrew from their balance on Relay, after Relay credited them there | The currency Relay held |
 
@@ -136,7 +136,7 @@ Schema validation errors return only `message`. Examples are a missing field or 
 
 | `errorCode` | Status | Endpoints | When |
 | --- | --- | --- | --- |
-| `INVALID_REQUEST_PARAMS` | 400 | Create, sign | One of these:<br />• `expiresAt` is outside 15 minutes to 30 days.<br />• The target and settlement currency are the same.<br />• The prices don't match `type`. A `limit` needs `targetPrice`, a `stop` needs `stopPrice` and no `targetPrice`, and an `oco` needs both.<br />• Sponsorship options are set without `subsidizeFees`.<br />• On a `limit` or `oco` order, `targetPrice` and `amount` give a zero minimum output.<br />• `pull_near_fill` is set on a sell whose target Relay swaps on the origin chain first.<br />• A sign request has no signature. |
+| `INVALID_REQUEST_PARAMS` | 400 | Create, sign | One of these:<br />• `expiresAt` is outside 15 minutes to 30 days.<br />• The target and settlement currency are the same.<br />• The prices don't match `type`. A `limit` needs `targetPrice`, a `stop` needs `stopPrice` and no `targetPrice`, and an `oco` needs both.<br />• Sponsorship options are set without `subsidizeFees`.<br />• On a `limit` or `oco` order, `targetPrice` and `amount` give a zero minimum output.<br />• `pull_near_fill` is set on a sell of a token that Relay doesn't hold.<br />• A sign request has no signature. |
 | `INVALID_ADDRESS` | 400 | Create | `user` or `refundTo` isn't a valid address on the origin chain: `settlementChainId` on a buy, `targetChainId` on a sell. Or `recipient` isn't a valid address on the destination chain: `targetChainId` on a buy, `settlementChainId` on a sell. `recipient` defaults to `user`, so set it when the destination is on a non-EVM chain. |
 | `UNSUPPORTED_CURRENCY` | 400 | Create | One of these:<br />• The target is the native currency.<br />• Relay doesn't hold a buy's target.<br />• A sell's target isn't a token on its chain.<br />• The settlement currency isn't an accepted stablecoin.<br />• The token charges a fee on transfer.<br />• The token is restricted, and your app isn't enabled for it.<br />• The order allows partial fills, and its currency doesn't support them. |
 | `UNSUPPORTED_ROUTE` | 400 | Create | One of these:<br />• `funding` can't fund the currency spent. A pull needs an ERC-20 on an EVM chain with Permit2. A transfer needs an EVM chain or Solana.<br />• The origin chain doesn't support a swap of a token that Relay doesn't hold.<br />• Relay blocks the route on the origin chain. |

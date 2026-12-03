@@ -31,7 +31,7 @@ How an order runs depends on its `funding`. With a `pull_*` value, Relay pulls t
 
     1. **Create.** Send the order to [`POST /orders`](/limit-orders/create-order). Relay checks and prices the order. Relay returns it as `pending`, with the steps that the user must complete.
     2. **Sign.** The user approves Permit2 for the token, one time for each token. Then the user signs the order's permit, and you post the signature to [`POST /orders/{orderId}/signature`](/limit-orders/sign-order). The order becomes `open`. No funds move.
-    3. **Watch.** Relay prices the order with a quote that it can execute. The quote includes all fees, so Relay compares the all-in price with the limit price. Relay checks more often when the price is near the limit price.
+    3. **Watch.** Relay prices the order with a quote that it can execute. The quote includes all fees, so Relay compares the all-in price with the limit price.
     4. **Fill.** When a quote meets the limit price, Relay pulls the funds with the permit, and a solver fills the order. The order becomes `processing`. If the market price is better than the limit price, the recipient gets the better price.
     5. **Close.** The order becomes `closed`. Its `outcome` is `filled`, `cancelled`, or `expired`.
   </Tab>
@@ -42,7 +42,7 @@ How an order runs depends on its `funding`. With a `pull_*` value, Relay pulls t
 
     1. **Create.** Send the order to [`POST /orders`](/limit-orders/create-order) with `funding: "push_at_create"`. Relay checks and prices the order. Relay returns it as `pending`, with a `deposit` step that gives the order's deposit address.
     2. **Send.** The user sends `amount` of the currency spent to the deposit address. When the funds arrive, the order becomes `open`, then `processing`, at the same moment.
-    3. **Watch.** The funds wait in the deposit address. Relay prices the order with a quote that it can execute, after all fees. Relay checks more often when the price is near the limit price.
+    3. **Watch.** The funds wait in the deposit address while Relay watches the price.
     4. **Fill.** When a quote meets the limit price, a solver fills the order from the funds in the deposit address. The order stays `processing`. If the market price is better than the limit price, the recipient gets the better price.
     5. **Close.** The order becomes `closed`. Its `outcome` is `filled`, `cancelled`, or `expired`. Relay returns the funds that no fill used to `refundTo`.
   </Tab>
@@ -298,8 +298,8 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
 
     - **A pull needs an ERC-20 on an EVM chain with Permit2**, and a wallet that can sign the permit. A transfer works on EVM chains and Solana.
     - **A pull doesn't reserve the funds.** Until Relay pulls, the user can still spend them. The order then waits with `latestPriceCheck.reason` set to `insufficient_balance`.
-    - **`pull_near_fill` pulls when the all-in price has moved 99% of the way to the limit price,** or to the stop price on a stop order. Relay measures this distance from the order's first price check. If that check is already near that price, the pull can come soon after signing. Without partial fills, Relay holds the pulled funds until the fill.
-    - **`pull_near_fill` isn't available on a sell whose target Relay swaps on the origin chain first.**
+    - **`pull_near_fill` pulls when the all-in price is close to the limit price,** or to the stop price on a stop order. If the price is already close when the user signs, the pull can come soon after signing. Without partial fills, Relay holds the pulled funds until the fill.
+    - **`pull_near_fill` isn't available on a sell of a token that Relay doesn't hold.**
     - **An order funded at create, or one that allows partial fills, has its own deposit address.** The funds wait there until a fill uses them or Relay returns them to `refundTo`. The funds leave the address only for a fill or as a return. A fill on a limit order, or on the limit side of an OCO order, is at the limit price or better. A fill on a stop order, or on the stop side of an OCO order, gets at least the minimum output of the quote that started it.
     - **A transfer can differ from `amount`.** If less arrives, the order fills the amount that arrived. If more arrives, the order fills `amount`, and Relay returns the excess when the order closes. Relay also returns funds that arrive after the order closes, and any other currency sent to the address.
     - **Relay pays the network fee of a return.** A refund is different: it sends back the funds of a fill that didn't go through, and it pays its own gas. So `refundedAmount` is net of that gas.
@@ -551,7 +551,7 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
     **Handle deliveries.**
 
     - Relay retries a delivery that times out or gets a non-2xx response, with exponential backoff. So the same entry can arrive more than one time, for example when your endpoint responds too slowly. Entry ids are unique within an order. Drop duplicate entries on the pair of `data.order.id` and the entry's `id`.
-    - Relay doesn't guarantee the order of webhooks. Sort entries by the number in their `id` (`event_<n>`), because entries written together have the same `createdAt`.
+    - Relay doesn't guarantee the order of webhooks. Within one webhook, `entries` is in the order Relay wrote them. Treat entry ids as opaque: use them only to drop duplicates.
     - For the order's status, keep the status that is furthest along the lifecycle: `pending`, `open`, `processing`, `requires_action`, then `closed`. A status never moves back, so never replace a status with an earlier one. For the other fields, keep the `order` with the latest `updatedAt`.
     - Relay doesn't send entries from before an endpoint subscribed to `order.updated`. To catch up, read the order with [`GET /orders?orderId=`](/limit-orders/list-orders).
     - Respond with a 2xx quickly. Do slow work after the response.
@@ -596,14 +596,14 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
     | --- | --- | --- |
     | **fundedAmount** | Funds that left the wallet for the order, by a pull or a transfer. | The currency spent |
     | **filledAmount** | What the recipient received. | The destination currency |
-    | **refundedAmount** | Funds of a fill that didn't go through, refunded to `refundTo`. A refund pays its own gas, so this amount is net of it. | The currency Relay held. This is the currency spent, or the currency of the origin chain swap on a sell. |
+    | **refundedAmount** | Funds of a fill that didn't go through, refunded to `refundTo`. A refund pays its own gas, so this amount is net of it. | The currency Relay held. Usually the currency spent. On a sell of a token that Relay doesn't hold, a stablecoin on the origin chain. |
     | **returnedAmount** | Funds that no fill used, returned from the order's deposit address to `refundTo`. Relay pays the network fee. | The currency spent |
     | **withdrawnAmount** | Funds that the user withdrew from their balance on Relay, after Relay credited the funds there. See [Programmatic Withdrawals](/references/protocol/guides/withdrawals). | The currency Relay held |
 
     `requestIds` lists the Relay requests that moved the order's funds. Include them when you contact support.
 
     <Info>
-    **When a fill doesn't go through.** Relay keeps the funds of the fill and retries until the fill succeeds or the order closes. The wait between retries starts at 5 seconds and grows to 5 minutes. Relay refunds a fill that continues to fail no later than 6 days after it started, even when `expiresAt` is later.
+    **When a fill doesn't go through.** Relay keeps the funds and retries the fill. If the fill keeps failing, Relay refunds the funds to `refundTo`, which can happen before `expiresAt`.
 
     If Relay can't pull the funds, the order stays `open` and Relay continues to watch the price. For example, the user spent the funds or revoked the approval. If a refund or return fails, Relay adds a `failed` history entry. If Relay has no other way to refund or return the funds, the order moves to `requires_action` with `manual_recovery`.
     </Info>

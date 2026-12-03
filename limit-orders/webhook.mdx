@@ -20,7 +20,7 @@ Shared objects, error codes, and limits are on the [Limit Orders API Reference](
 
 ## History entry
 
-Every entry has an `id` that is unique within the order (`event_<n>`), a `createdAt` timestamp, and a `type`:
+Every entry has an `id` that is unique within the order, a `createdAt` timestamp, and a `type`:
 
 | `type` | Other fields | Meaning |
 | --- | --- | --- |
@@ -41,6 +41,6 @@ A `return` entry has no `recordId`. A `funding` entry of an order with a deposit
 
 - Webhooks have the headers `X-Signature-Timestamp` and `X-Signature-SHA256`. The second header is the HMAC-SHA256 of `<timestamp>.<body>`, with one of the app's active API keys as the key. Verify it against each active key, as for [request webhooks](/references/api/api_guides/webhooks#verification).
 - Relay retries a delivery that times out or gets a non-2xx response, with exponential backoff. So the same entry can reach an endpoint more than one time. Entry ids are unique within an order. Remove duplicate entries on the pair of `data.order.id` and the entry's `id`.
-- Relay doesn't guarantee the order of deliveries. Sort entries by the number in their `id`, because entries written together have the same `createdAt`.
+- Relay doesn't guarantee the order of deliveries. Within one webhook, `entries` is in the order Relay wrote them. Treat entry ids as opaque: use them only to remove duplicates.
 - For the order's status, keep the status that is furthest along the lifecycle: `pending`, `open`, `processing`, `requires_action`, then `closed`. A status never moves back, so never replace a status with an earlier one. For the other fields, keep the `data.order` with the latest `updatedAt`.
 - Entries from before an endpoint subscribed aren't sent.
