@@ -73,7 +73,7 @@ Each step has its own `status`, `data`, and `check`. For a `transaction` step, s
 | `requires_action` | The order can't close until Relay acts. `requiredAction` says why. |
 | `closed` | Final. See `outcome`. |
 
-Every order passes through the statuses in the same sequence, whatever its `funding`. Statuses only move forward, and they describe the whole order. A movement that fails shows in its history entry. If Relay never received an order's funds, the order closes as `expired` at `expiresAt`.
+Every order that the user signs or funds passes through the statuses in the same sequence, whatever its `funding`. An order cancelled or expired while `pending` goes straight to `closed`. Statuses only move forward, and they describe the whole order. A movement that fails shows in its history entry. If Relay never received an order's funds, the order closes as `expired` at `expiresAt`.
 
 ### Outcomes
 

@@ -60,7 +60,7 @@ All orders share these statuses:
 | `requires_action` | The order can't close until Relay acts. `requiredAction` says why. | Check [`requiredAction`](/limit-orders/api-reference#required-actions). |
 | `closed` | Final. `outcome` says how the order ended: `filled`, `cancelled`, or `expired`. See [Outcomes](#outcomes). | Nothing. |
 
-Every order passes through these statuses in the same sequence, whatever its `funding`. Only the time in each status differs. A status never moves back. It describes the whole order, so an order that fills in parts stays `processing` between its fills.
+Every order that the user signs or funds passes through these statuses in the same sequence, whatever its `funding`. Only the time in each status differs. An order cancelled or expired while `pending` goes straight to `closed`. A status never moves back. It describes the whole order, so an order that fills in parts stays `processing` between its fills.
 
 An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change an order after you create it. To use a different price, amount, or expiry, cancel the order and create a new one.
 

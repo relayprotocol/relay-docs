@@ -24,7 +24,7 @@ Every entry has an `id` that is unique within the order (`event_<n>`), a `create
 
 | `type` | Other fields | Meaning |
 | --- | --- | --- |
-| `status` | `status`, `outcome` | The order's status changed; `outcome` is set when it closes. Every order has a `status` entry for `open`, also when a transfer funds it. |
+| `status` | `status`, `outcome` | The order's status changed; `outcome` is set when it closes. Every order that the user signs or funds has a `status` entry for `open`, also when a transfer funds it. An order cancelled or expired while `pending` goes straight to `closed`. |
 | `funding` | `state`, `recordId` | The user's funds left the wallet for the order: Relay's pull with the permit, or the user's transfer arriving. Shown as "Order funded". |
 | `sweep` | `state`, `recordId` | Relay took a part of the funds from the order's deposit address for a fill. |
 | `fill` | `state`, `recordId` | A fill of the order. An order that fills in parts has one for each fill. |
