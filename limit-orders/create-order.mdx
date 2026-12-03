@@ -5,4 +5,4 @@ openapi: post /orders
 hidden: true
 ---
 
-Relay returns the order as `pending`, with the steps that its `funding` needs. A permit needs `approve` (if the wallet has no Permit2 approval) and `authorize`. The order opens when you post the signature. A transfer needs `deposit`, and the order becomes `processing` when the funds arrive. Nothing happens onchain at create.
+Relay returns the order as `pending`, with the steps that its `funding` needs. A permit needs `approve` (if the wallet has no Permit2 approval) and `authorize`. The order opens when you post the signature. A transfer needs `deposit`. When the funds arrive, the order becomes `open` and then `processing` at the same moment. Nothing happens onchain at create.

@@ -68,12 +68,12 @@ Each step has its own `status`, `data`, and `check`. For a `transaction` step, s
 | `status` | Meaning |
 | --- | --- |
 | `pending` | Created. The user hasn't signed or funded it. A `pending` order waits until `expiresAt`. |
-| `open` | Signed. Relay watches the price, and the funds are still in the user's wallet. The order is `open` while Relay pulls the funds. After a failed pull, it goes back to waiting. An order with `push_at_create` is never `open`. |
+| `open` | The user authorized the order, with a signature or a transfer. With a permit, Relay watches the price, and the funds stay in the user's wallet. The order is `open` while Relay pulls the funds. After a failed pull, it goes back to waiting. With a transfer, the order becomes `processing` at the same moment, and the history records both statuses. |
 | `processing` | The funds have left the wallet. They wait in the order's deposit address or with Relay, or a fill, refund, or return is in progress. It starts when the funds arrive and lasts until the order closes, also between partial fills. |
 | `requires_action` | The order can't close until Relay acts. `requiredAction` says why. |
 | `closed` | Final. See `outcome`. |
 
-Statuses only move forward, and they describe the whole order. A movement that fails shows in its history entry. If Relay never received an order's funds, the order closes as `expired` at `expiresAt`.
+Every order passes through the statuses in the same sequence, whatever its `funding`. Statuses only move forward, and they describe the whole order. A movement that fails shows in its history entry. If Relay never received an order's funds, the order closes as `expired` at `expiresAt`.
 
 ### Outcomes
 

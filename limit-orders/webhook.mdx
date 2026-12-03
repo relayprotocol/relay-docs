@@ -1,11 +1,11 @@
 ---
 title: "Webhook: order.updated"
 sidebarTitle: "order.updated Webhook"
-description: "Receive each new entry in a limit order's history as a signed webhook."
+description: "Receive the new entries in a limit order's history as a signed webhook."
 hidden: true
 ---
 
-Relay posts `order.updated` one time for each new entry in an order's history. It posts to every enabled endpoint of the order's app that subscribes to the event. To set up `order.updated` webhooks for your app, contact the Relay team. You can't set them up in the Dashboard yet.
+Relay posts `order.updated` when an order's history gets new entries. Entries that Relay writes together arrive in one webhook, so one webhook can have several entries. It posts to every enabled endpoint of the order's app that subscribes to the event. To set up `order.updated` webhooks for your app, contact the Relay team. You can't set them up in the Dashboard yet.
 
 Shared objects, error codes, and limits are on the [Limit Orders API Reference](/limit-orders/api-reference).
 
@@ -16,7 +16,7 @@ Shared objects, error codes, and limits are on the [Limit Orders API Reference](
 | **event** | `"order.updated"`. |
 | **timestamp** | When Relay sent the webhook, in Unix milliseconds. |
 | **data.order** | The full order as it is when the webhook is sent, in the same shape [List orders](/limit-orders/list-orders) returns. |
-| **data.entry** | One new history entry; see below. |
+| **data.entries** | The new history entries, a list in the order Relay wrote them; see below. When a transfer arrives, the list has three entries: the `open` status, the funding, and the `processing` status. |
 
 ## History entry
 
@@ -24,7 +24,7 @@ Every entry has an `id` that is unique within the order (`event_<n>`), a `create
 
 | `type` | Other fields | Meaning |
 | --- | --- | --- |
-| `status` | `status`, `outcome` | The order's status changed; `outcome` is set when it closes. |
+| `status` | `status`, `outcome` | The order's status changed; `outcome` is set when it closes. Every order has a `status` entry for `open`, also when a transfer funds it. |
 | `funding` | `state`, `recordId` | The user's funds left the wallet for the order: Relay's pull with the permit, or the user's transfer arriving. Shown as "Order funded". |
 | `sweep` | `state`, `recordId` | Relay took a part of the funds from the order's deposit address for a fill. |
 | `fill` | `state`, `recordId` | A fill of the order. An order that fills in parts has one for each fill. |
@@ -40,6 +40,7 @@ A `return` entry has no `recordId`. A `funding` entry of an order with a deposit
 ## Delivery
 
 - Webhooks have the headers `X-Signature-Timestamp` and `X-Signature-SHA256`. The second header is the HMAC-SHA256 of `<timestamp>.<body>`, with one of the app's active API keys as the key. Verify it against each active key, as for [request webhooks](/references/api/api_guides/webhooks#verification).
-- Relay retries a delivery that times out or gets a non-2xx response, with exponential backoff. So the same entry can reach an endpoint more than one time. Entry ids are unique within an order. Remove duplicates on the pair of `data.order.id` and `entry.id`.
-- Deliveries can arrive out of order. Sort entries by the number in `entry.id`, because entries written together have the same `createdAt`. Keep the `data.order` with the latest `updatedAt`.
+- Relay retries a delivery that times out or gets a non-2xx response, with exponential backoff. So the same entry can reach an endpoint more than one time. Entry ids are unique within an order. Remove duplicate entries on the pair of `data.order.id` and the entry's `id`.
+- Relay doesn't guarantee the order of deliveries. Sort entries by the number in their `id`, because entries written together have the same `createdAt`.
+- For the order's status, keep the status that is furthest along the lifecycle: `pending`, `open`, `processing`, `requires_action`, then `closed`. A status never moves back, so never replace a status with an earlier one. For the other fields, keep the `data.order` with the latest `updatedAt`.
 - Entries from before an endpoint subscribed aren't sent.
