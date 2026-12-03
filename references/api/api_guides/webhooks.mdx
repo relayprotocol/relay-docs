@@ -107,7 +107,7 @@ Relay signs each event with the API key used for the request. Compute HMAC-SHA25
 
 Preserve the raw body: do not verify `JSON.stringify(req.body)` after a JSON parser has run. In Express, register `express.raw({ type: 'application/json', inflate: false, limit: '1mb' })` on the webhook route before any `express.json()` middleware, and pass the resulting `req.body` Buffer to the verifier below.
 
-The App's webhook receives events for requests made with any active key in the App. Check the signature against each of these keys. During a [key rotation](/references/api/api-keys#add-or-rotate-an-api-key), that means both the old and the new key. Relay stops sending events for a key's requests once you deactivate it, including requests that are still in progress.
+The App's webhook receives events for requests made with any active key in the App. Check the signature against each of these keys. During a [key rotation](/references/api/api-keys#add-or-rotate-an-api-key), that means both the old and the new key. Deactivating a key stops new webhook events from being queued for that key's requests, including requests still in progress. Already queued deliveries retain their signing key and can still be sent or retried. Keep the old key available for verification while those deliveries drain, subject to your credential-revocation policy.
 
 ### Example verification
 
