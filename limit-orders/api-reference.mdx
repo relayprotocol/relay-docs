@@ -45,7 +45,7 @@ Each endpoint page lists every field of the Order object from the API spec. The 
 | `funding` | Who moves the funds, and when |
 | --- | --- |
 | `pull_at_fill` | Relay, with the user's permit, when the order fills. The default. |
-| `pull_near_fill` | Relay, with the user's permit, when the all-in price has moved 99% of the way to the limit price from the first price check. |
+| `pull_near_fill` | Relay, with the user's permit, when the all-in price has moved 99% of the way to the limit price, or the stop price on a stop order, from the first price check. |
 | `pull_at_create` | Relay, with the user's permit, right after the user signs. |
 | `push_at_create` | The user, with a transfer to the order's deposit address. |
 
@@ -69,7 +69,7 @@ Each step has its own `status`, `data`, and `check`. For a `transaction` step, s
 | --- | --- |
 | `pending` | Created. The user hasn't signed or funded it. A `pending` order waits until `expiresAt`. |
 | `open` | Signed. Relay watches the price, and the funds are still in the user's wallet. The order is `open` while Relay pulls the funds. After a failed pull, it goes back to waiting. An order with `push_at_create` is never `open`. |
-| `processing` | The funds have left the wallet. They wait in the order's deposit address, or a fill, refund, or return is in progress. It starts when the funds arrive and lasts until the order closes, also between partial fills. |
+| `processing` | The funds have left the wallet. They wait in the order's deposit address or with Relay, or a fill, refund, or return is in progress. It starts when the funds arrive and lasts until the order closes, also between partial fills. |
 | `requires_action` | The order can't close until Relay acts. `requiredAction` says why. |
 | `closed` | Final. See `outcome`. |
 
@@ -136,8 +136,8 @@ Schema validation errors return only `message`. Examples are a missing field or 
 
 | `errorCode` | Status | Endpoints | When |
 | --- | --- | --- | --- |
-| `INVALID_REQUEST_PARAMS` | 400 | Create, sign | One of these:<br />• `expiresAt` is outside 15 minutes to 30 days.<br />• The target and settlement currency are the same.<br />• The prices don't match `type`. A `limit` needs `targetPrice`, a `stop` needs `stopPrice` and no `targetPrice`, and an `oco` needs both.<br />• Sponsorship options are set without `subsidizeFees`.<br />• `targetPrice` and `amount` give a zero minimum output.<br />• `pull_near_fill` is set on a sell whose target Relay swaps on the origin chain first.<br />• A sign request has no signature. |
-| `INVALID_ADDRESS` | 400 | Create | `user` isn't a valid EVM address. Or `recipient` isn't a valid address on the destination chain: `targetChainId` on a buy, `settlementChainId` on a sell. `recipient` defaults to `user`, so set it when the destination is on a non-EVM chain. |
+| `INVALID_REQUEST_PARAMS` | 400 | Create, sign | One of these:<br />• `expiresAt` is outside 15 minutes to 30 days.<br />• The target and settlement currency are the same.<br />• The prices don't match `type`. A `limit` needs `targetPrice`, a `stop` needs `stopPrice` and no `targetPrice`, and an `oco` needs both.<br />• Sponsorship options are set without `subsidizeFees`.<br />• On a `limit` or `oco` order, `targetPrice` and `amount` give a zero minimum output.<br />• `pull_near_fill` is set on a sell whose target Relay swaps on the origin chain first.<br />• A sign request has no signature. |
+| `INVALID_ADDRESS` | 400 | Create | `user` or `refundTo` isn't a valid address on the origin chain: `settlementChainId` on a buy, `targetChainId` on a sell. Or `recipient` isn't a valid address on the destination chain: `targetChainId` on a buy, `settlementChainId` on a sell. `recipient` defaults to `user`, so set it when the destination is on a non-EVM chain. |
 | `UNSUPPORTED_CURRENCY` | 400 | Create | One of these:<br />• The target is the native currency.<br />• Relay doesn't hold a buy's target.<br />• A sell's target isn't a token on its chain.<br />• The settlement currency isn't an accepted stablecoin.<br />• The token charges a fee on transfer.<br />• The token is restricted, and your app isn't enabled for it.<br />• The order allows partial fills, and its currency doesn't support them. |
 | `UNSUPPORTED_ROUTE` | 400 | Create | One of these:<br />• `funding` can't fund the currency spent. A pull needs an ERC-20 on an EVM chain with Permit2. A transfer needs an EVM chain or Solana.<br />• The origin chain doesn't support a swap of a token that Relay doesn't hold.<br />• Relay blocks the route on the origin chain. |
 | `AMOUNT_TOO_LOW` | 400 | Create | The amount is too small to cover the fees and the route's minimums. There is no fixed minimum order size. |

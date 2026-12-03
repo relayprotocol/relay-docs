@@ -56,7 +56,7 @@ All orders share these statuses:
 | --- | --- | --- |
 | `pending` | Created. The user hasn't signed or funded it yet. | Sign the order or send the funds. Or cancel. |
 | `open` | Signed. Relay watches the price, and the funds are still in the user's wallet. | Cancel. While Relay pulls the funds, a cancel returns `409 ORDER_NOT_CANCELLABLE`. |
-| `processing` | The funds have left the wallet. They wait in the order's deposit address, or a fill, refund, or return is in progress. | Wait, or cancel; see [Cancel an order](#cancel-an-order). |
+| `processing` | The funds have left the wallet. They wait in the order's deposit address or with Relay, or a fill, refund, or return is in progress. | Wait, or cancel; see [Cancel an order](#cancel-an-order). |
 | `requires_action` | The order can't close until Relay acts. `requiredAction` says why. | Check [`requiredAction`](/limit-orders/api-reference#required-actions). |
 | `closed` | Final. `outcome` says how the order ended: `filled`, `cancelled`, or `expired`. See [Outcomes](#outcomes). | Nothing. |
 
@@ -96,7 +96,7 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
 
     These rules apply during the beta:
 
-    - **The currency spent must be a token, not a native currency.** With a permit it must be an ERC-20 on an EVM chain with Permit2. With a transfer it can also be a token on Solana. See [Funding](#funding).
+    - **The currency spent must be a token, not a native currency.** With a permit it must be an ERC-20 on an EVM chain with Permit2. With a transfer it can also be a token on Solana. Then set `user` and `refundTo` to Solana addresses. See [Funding](#funding).
     - **The target can't be a native currency**, on a buy or a sell. Use the wrapped token, such as WETH.
     - **The settlement currency must be an accepted stablecoin that Relay holds on its chain.** The accepted stablecoins are USDC (including USDC.e), USDT (including USDT0), USDG, mUSD, pUSD, and CASH. Relay values the settlement currency at exactly $1 when it compares the price with the limit price.
     - **On a sell, the settlement currency can be on a non-EVM chain,** such as USDC on Solana. Set `recipient` to an address on that chain.
@@ -169,7 +169,7 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
     | Property | Description | Required |
     | --- | --- | --- |
     | **type** | `limit`, `stop`, or `oco`. See [Stop and OCO orders](#stop-and-oco-orders). | ✅ |
-    | **targetPrice** | USD per 1 whole unit of the target, **all-in**: after Relay's fees, gas, and your app fees. On a sell it is the minimum net proceeds per unit; on a buy, the maximum total cost per unit. A decimal string with up to 18 decimal places. Orders have no slippage setting: `targetPrice` is the only bound on a fill. | ✅ (❌ on a stop order) |
+    | **targetPrice** | USD per 1 whole unit of the target, **all-in**: after Relay's fees, gas, and your app fees. On a sell it is the minimum net proceeds per unit; on a buy, the maximum total cost per unit. A decimal string with up to 18 decimal places. Orders have no slippage setting: on a limit order, `targetPrice` is the only bound on a fill. | ✅ (❌ on a stop order) |
     | **stopPrice** | USD per 1 whole unit of the target, all-in, that starts a stop order's fill. Only on `stop` and `oco` orders. | ❌ (✅ on a stop or OCO order) |
     | **amount** | Base units of the currency spent: the target on a sell, the settlement currency on a buy. Here `100000` is 0.001 cbBTC. | ✅ |
     | **expiresAt** | RFC 3339 time, at least 15 minutes and at most 30 days from now. The clock starts at create, not at signing. | ✅ |
@@ -287,7 +287,7 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
 
     ### Funding
 
-    `funding` sets who moves the user's funds, and when. With the three `pull_*` values, the user signs a Permit2 permit in the `approve` and `authorize` steps. Relay pulls the funds with that permit. With `push_at_create`, the user sends a transfer in the `deposit` step.
+    `funding` sets who moves the user's funds, and when. With the three `pull_*` values, the user approves Permit2 in the `approve` step, if needed, and signs a permit in the `authorize` step. Relay pulls the funds with that permit. With `push_at_create`, the user sends a transfer in the `deposit` step.
 
     | `funding` | The funds leave the wallet | Use it when |
     | --- | --- | --- |
@@ -298,15 +298,15 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
 
     - **A pull needs an ERC-20 on an EVM chain with Permit2**, and a wallet that can sign the permit. A transfer works on EVM chains and Solana.
     - **A pull doesn't reserve the funds.** Until Relay pulls, the user can still spend them. The order then waits with `latestPriceCheck.reason` set to `insufficient_balance`.
-    - **`pull_near_fill` pulls when the all-in price has moved 99% of the way to the limit price.** Relay measures this distance from the order's first price check. If that check is already near the limit price, the pull can come soon after signing.
+    - **`pull_near_fill` pulls when the all-in price has moved 99% of the way to the limit price,** or to the stop price on a stop order. Relay measures this distance from the order's first price check. If that check is already near that price, the pull can come soon after signing. Without partial fills, Relay holds the pulled funds until the fill.
     - **`pull_near_fill` isn't available on a sell whose target Relay swaps on the origin chain first.**
-    - **An order funded at create, or one that allows partial fills, has its own deposit address.** The funds wait there until a fill uses them or Relay returns them to `refundTo`. The funds leave the address only for a fill at the limit price or better, or as a return.
+    - **An order funded at create, or one that allows partial fills, has its own deposit address.** The funds wait there until a fill uses them or Relay returns them to `refundTo`. The funds leave the address only for a fill or as a return. A fill on a limit order, or on the limit side of an OCO order, is at the limit price or better. A fill on a stop order, or on the stop side of an OCO order, gets at least the minimum output of the quote that started it.
     - **A transfer can differ from `amount`.** If less arrives, the order fills the amount that arrived. If more arrives, the order fills `amount`, and Relay returns the excess when the order closes. Relay also returns funds that arrive after the order closes, and any other currency sent to the address.
     - **Relay pays the network fee of a return.** A refund is different: it sends back the funds of a fill that didn't go through, and it pays its own gas. So `refundedAmount` is net of that gas.
 
     ### Partial fills
 
-    By default, an order fills completely in one fill or not at all. With `allowPartialFills: true`, the order can fill in several fills. Each fill is at the limit price or better.
+    By default, an order fills completely in one fill or not at all. With `allowPartialFills: true`, the order can fill in several fills. On a limit order, each fill is at the limit price or better.
 
     - **Partial fills are available for some currencies only:** the currencies with enough liquidity to fill in parts. Create refuses partial fills for other currencies.
     - **Relay sets the size of each fill** to the amount that can fill at the limit price at that time. There is no fixed minimum fill. Each fill pays its own fees and gas.
@@ -560,7 +560,7 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
 
     When more than one reason applies, `reason` is the first in the table. Relay checks balance and allowance before the route and the price. If Relay could quote the order, the check still has its prices. So you can show the distance to the limit price while you ask the user to fix their balance.
 
-    `latestPriceCheck` is `null` until the first check. `closestPriceCheck` is `null` until a check has an all-in price. On a sell, `closestPriceCheck` is the check with the highest all-in price so far. On a buy, it is the check with the lowest. After a check reaches `targetPrice`, it is the check furthest past it.
+    `latestPriceCheck` is `null` until the first check. `closestPriceCheck` is `null` until a check has an all-in price. On a limit sell, `closestPriceCheck` is the check with the highest all-in price so far. On a limit buy, it is the check with the lowest. On a stop order, the direction is the opposite: the lowest on a stop sell, and the highest on a stop buy. After a check reaches `targetPrice` or `stopPrice`, it is the check furthest past it.
 
     An order short of balance or allowance doesn't start a fill. It stays `open`, and it fills after the user fixes the problem, if the price is still met before `expiresAt`. These two reasons apply only while the funds are in the wallet.
 
@@ -629,7 +629,7 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
     Which orders can be cancelled:
 
     - **`pending` orders, and `open` orders that wait for their price,** close immediately.
-    - **A `processing` order with no fill in progress** stops. Relay refunds a fill that didn't go through. Relay returns the funds that no fill used from the order's deposit address. The order stays `processing` until these land, then closes as `cancelled`. `refundedAmount` and `returnedAmount` show the amounts.
+    - **A `processing` order with no fill in progress** stops. Relay refunds a fill that didn't go through. Relay returns the funds that no fill used from the order's deposit address. Relay refunds the funds it holds for a `pull_near_fill` order. The order stays `processing` until these land, then closes as `cancelled`. `refundedAmount` and `returnedAmount` show the amounts.
     - **During a fill,** a cancel never stops the fill. If some funds aren't in a fill yet, Relay accepts the cancel, and the response has a warning. The fill runs to its end, no new fill starts, and Relay returns the other funds. If all of the funds are in the fill, the cancel returns `409 ORDER_NOT_CANCELLABLE`.
     - **Other orders return `409 ORDER_NOT_CANCELLABLE`:** an `open` order whose funds Relay is pulling, an order in `requires_action`, an order past `expiresAt`, and an order that filled or expired.
     - **A cancelled order returns `409 ORDER_ALREADY_CANCELLED`.** You can't add an onchain cancel to a soft-cancelled order, so choose soft or onchain on the first call.
