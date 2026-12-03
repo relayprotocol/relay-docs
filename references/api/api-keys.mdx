@@ -31,7 +31,7 @@ Rotate a key to replace it without downtime and without reconfiguration. The rep
   4. Change your integration to use the new key. When the old key's in-progress requests are complete, deactivate the old key from the same menu.
 - If the App has two active keys, deactivate one key first.
 
-If your App uses a [webhook](/references/api/api_guides/webhooks#verification), accept signatures from both keys until you deactivate the old key.
+If your App uses a [webhook](/references/api/api_guides/webhooks#verification), accept signatures from both keys during rotation. Already queued deliveries retain their signing key and can still arrive after deactivation, so keep the old key available for verification while those deliveries drain, subject to your credential-revocation policy. If the old key is compromised, prioritize revocation and reconcile any missed updates using [Get Status](/references/api/get-intents-status-v3).
 
 <Tip>
 Create a separate App per environment (production, staging, local). Each environment then gets its own configuration and request history, so you can spot a misbehaving deploy without deactivating the wrong key. A new organization can create one App, so [request a higher limit](#organization-limits) before you add more environments.
