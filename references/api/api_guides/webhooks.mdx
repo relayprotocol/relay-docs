@@ -100,47 +100,109 @@ Each webhook request includes two headers for verification:
 
 | **Header** | **Description** |
 | --- | --- |
-| `X-Signature-Timestamp` | Unix timestamp of when the webhook was sent |
-| `X-Signature-SHA256` | HMAC-SHA256 signature of the request |
+| `X-Signature-Timestamp` | Event creation time in Unix epoch milliseconds, unchanged across delivery retries |
+| `X-Signature-SHA256` | Hex-encoded HMAC-SHA256 signature of the timestamp and raw request body |
 
-Relay signs each event with the API key used for the request. To verify a webhook is authentic, compute the HMAC-SHA256 hash of `${timestamp}.${body}` using that API key as the secret, and compare it to the `X-Signature-SHA256` header value.
+Relay signs each event with the API key used for the request. Compute HMAC-SHA256 over the timestamp header, a literal `.`, and the original request body bytes, using that API key as the secret. Compare the result to the signature with a constant-time comparison before parsing JSON or processing the event.
+
+Preserve the raw body: do not verify `JSON.stringify(req.body)` after a JSON parser has run. In Express, register `express.raw({ type: 'application/json', inflate: false, limit: '1mb' })` on the webhook route before any `express.json()` middleware, and pass the resulting `req.body` Buffer to the verifier below.
 
 The App's webhook receives events for requests made with any active key in the App. Check the signature against each of these keys. During a [key rotation](/references/api/api-keys#add-or-rotate-an-api-key), that means both the old and the new key. Relay stops sending events for a key's requests once you deactivate it, including requests that are still in progress.
 
-```javascript Example Verification
-import crypto from 'crypto';
+### Example verification
 
-function verifyWebhook(req, apiKeys) {
-  const timestamp = req.headers['x-signature-timestamp'];
-  const signature = req.headers['x-signature-sha256'];
-  const body = JSON.stringify(req.body);
+Choose a maximum event age that accommodates the retry schedule below, queue delays, and your receiver's outage policy. For example, 30 minutes allows more than the normal retry backoff, but is not a delivery guarantee; shorter windows can reject legitimate retries. Allow a small amount of future clock skew and keep your server clock synchronized.
+
+```typescript expandable
+import crypto from 'node:crypto';
+import type { IncomingHttpHeaders } from 'node:http';
+
+/** Verify the original body bytes and event age before parsing or processing. */
+export function verifyWebhook({
+  rawBody,
+  headers,
+  apiKeys,
+  maxAgeMs,
+  maxFutureSkewMs = 60_000,
+  now = Date.now(),
+}: {
+  rawBody: Buffer;
+  headers: IncomingHttpHeaders;
+  apiKeys: string[];
+  maxAgeMs: number;
+  maxFutureSkewMs?: number;
+  now?: number;
+}): boolean {
+  // 1. Fail closed for invalid configuration, body, or signature headers.
+  const timestamp = headers['x-signature-timestamp'];
+  const signature = headers['x-signature-sha256'];
+  if (
+    !Buffer.isBuffer(rawBody) ||
+    !Number.isSafeInteger(maxAgeMs) || maxAgeMs <= 0 ||
+    !Number.isSafeInteger(maxFutureSkewMs) || maxFutureSkewMs < 0 ||
+    !Number.isSafeInteger(now) ||
+    typeof timestamp !== 'string' || !/^\d+$/.test(timestamp) ||
+    typeof signature !== 'string' || !/^[a-fA-F0-9]{64}$/.test(signature)
+  ) {
+    return false;
+  }
+
+  // 2. Check epoch milliseconds, including a bound on future timestamps.
+  const eventTime = Number(timestamp);
+  if (
+    !Number.isSafeInteger(eventTime) ||
+    eventTime < now - maxAgeMs ||
+    eventTime > now + maxFutureSkewMs
+  ) {
+    return false;
+  }
+
+  // 3. Authenticate the exact bytes received, without JSON re-serialization.
   const signatureBuffer = Buffer.from(signature, 'hex');
-
   return apiKeys.some((apiKey) => {
+    if (!apiKey) {
+      return false;
+    }
+
     const expectedBuffer = crypto
       .createHmac('sha256', apiKey)
-      .update(`${timestamp}.${body}`)
+      .update(`${timestamp}.`, 'utf8')
+      .update(rawBody)
       .digest();
 
-    return (
-      signatureBuffer.length === expectedBuffer.length &&
-      crypto.timingSafeEqual(signatureBuffer, expectedBuffer)
-    );
+    return crypto.timingSafeEqual(signatureBuffer, expectedBuffer);
   });
 }
 ```
 
-Requests that fail verification should be rejected with a non-2xx status code.
+Pass your server-side API keys and chosen `maxAgeMs` to `verifyWebhook`. Only after it returns `true`, parse `rawBody.toString('utf8')` as JSON, validate the event shape, and apply the duplicate-handling rules below. Reject invalid signatures, unacceptable timestamps, malformed JSON, and invalid payloads with a non-2xx response.
+
+A valid signature does not make an event unique. Freshness checks limit the replay window but do not prevent repeat processing within it. Use HTTPS for your receiver: HTTP destinations are accepted, but plaintext delivery exposes signed events to interception and replay.
 
 ## Webhook Delivery & Reliability
 
-Relay's built-in webhook service includes up to 10 retries with exponential backoff. For most integrations, this is sufficient.
+Delivery can occur more than once and events can arrive out of order. A receiver may process an event successfully but lose its acknowledgment, causing another delivery; an earlier status can also arrive after a later one when its delivery is retried.
 
-For production deployments requiring guaranteed delivery, routing, fan-out, or detailed observability, we recommend using a webhook gateway like [Hookdeck](https://hookdeck.com). A gateway sits between Relay and your server, giving you:
+Relay makes up to **10 total attempts** per queued delivery: the initial attempt and up to nine retries after failures, including timeouts and non-2xx responses. Retry delays are 2, 4, 8, 16, 32, 64, 128, 256, and 512 seconds, totaling **17 minutes 2 seconds** of backoff. Request durations and queue delays add to this time, so it is not a maximum event age or a guaranteed delivery deadline.
 
-- **Guaranteed delivery** with configurable retry policies
+The signed timestamp is set when the event is created for delivery, not when each HTTP attempt starts. Retries retain the same timestamp and body. Once attempts are exhausted, delivery can be lost; reconcile missed events using [Get Status](/references/api/get-intents-status-v3).
+
+### Duplicate and out-of-order events
+
+- **Persist before acknowledging.** Return 2xx only after durably accepting an authenticated event for processing, or recognizing one already accepted. Make the deduplication record and its associated state change atomic, and acknowledge duplicates without repeating their effects.
+- **Separate delivery identity from business effects.** No event ID is currently exposed. A hash of the authenticated raw body can identify identical delivery retries, but a new notification can describe the same business outcome with a different timestamp. Enforce a durable unique key for each business operation, such as crediting a particular request, so re-delivery cannot credit it twice.
+- **Preserve meaningful updates.** Do not discard every event sharing `requestId + status`: transaction hashes or other details can change without a status change. Retain deduplication records for your accepted event age and any gateway replay policy; retain business-operation records for the lifetime of the operation.
+- **Handle ordering using the request lifecycle.** Do not blindly overwrite state in arrival order or rank status names. A `failure` can legitimately return to `pending` or progress to `refund`; `success` and `refund` are final. When events conflict with stored state, reconcile with [Get Status](/references/api/get-intents-status-v3) before applying a transition or financial effect.
+
+### Webhook gateways
+
+A webhook gateway like [Hookdeck](https://hookdeck.com) can provide additional delivery controls between Relay and your server:
+
+- **Configurable retry policies** for events accepted by the gateway
 - **Routing & fan-out** to multiple destinations from a single source
 - **Event inspection & replay** for debugging
 - **Rate limiting** to match your server's capacity
 
 To set this up, use your Hookdeck ingestion URL as the Relay webhook `endpoint` and route events to your server from there. See [Hookdeck's getting started guide](https://hookdeck.com/docs) for setup instructions.
+
+Verify Relay's signature and freshness when the gateway first receives the event, and authenticate the gateway's deliveries to your backend. If verifying Relay's signature at your backend instead, preserve the original body and headers and account for the gateway's additional delay. Gateway replay does not remove the need for durable business-operation idempotency.
