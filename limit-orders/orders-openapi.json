@@ -83,7 +83,7 @@
                     "type": "number",
                     "description": "Chain of destinationCurrency"
                   },
-                  "targetPrice": {
+                  "limitPrice": {
                     "type": "string",
                     "pattern": "^(?=.*[1-9])[0-9]+(\\.[0-9]{1,18})?$",
                     "description": "Price of 1 unit of the target in the stablecoin, all-in. Sell: minimum net proceeds per unit. Buy: maximum total cost per unit. Required on `limit` and `oco` orders"
@@ -109,7 +109,7 @@
                       "transfer"
                     ],
                     "default": "permit",
-                    "description": "`permit`: Relay submits the user's Permit2 permit, and the Permit2 contract moves the funds from the user's wallet. `transfer`: the user sends the funds to the order's deposit address. The field names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch."
+                    "description": "`permit`: the Relay platform submits the user's Permit2 permit, and the Permit2 contract moves the funds from the user's wallet. `transfer`: the user sends the funds to the order's deposit address. The field names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch."
                   },
                   "fundingTime": {
                     "type": "string",
@@ -117,7 +117,7 @@
                       "trigger",
                       "create"
                     ],
-                    "description": "`trigger`: Relay submits the permit when the order is about to fill. `create`: the funds move right after the user signs or sends them. Defaults to `trigger` with a permit and `create` with a transfer. A transfer can't use `trigger`. The field names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch."
+                    "description": "`trigger`: the Relay platform submits the permit when the order is about to fill. `create`: the funds move right after the user signs or sends them. Defaults to `trigger` with a permit and `create` with a transfer. A transfer can't use `trigger`. The field names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch."
                   },
                   "allowPartialFills": {
                     "type": "boolean",
@@ -125,7 +125,7 @@
                     "description": "Lets the order fill in several fills. Available for some currencies only."
                   },
                   "maxPriceImpact": {
-                    "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and Relay checks again."
+                    "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and the Relay platform checks again."
                   },
                   "appFees": {
                     "type": "array",
@@ -252,7 +252,7 @@
                             "requires_action",
                             "closed"
                           ],
-                          "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from Relay's first attempt to fill the order until it closes. `requires_action` when it can't close until Relay acts. `closed` when it ended."
+                          "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from the Relay platform's first attempt to fill the order until it closes. `requires_action` when it can't close until Relay acts. `closed` when it ended."
                         },
                         "outcome": {
                           "type": "string",
@@ -298,7 +298,7 @@
                             "sell"
                           ]
                         },
-                        "targetPrice": {
+                        "limitPrice": {
                           "type": "string"
                         },
                         "stopPrice": {
@@ -343,7 +343,7 @@
                           "type": "boolean"
                         },
                         "maxPriceImpact": {
-                          "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and Relay checks again."
+                          "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and the Relay platform checks again."
                         },
                         "appFees": {
                           "type": "array",
@@ -722,7 +722,7 @@
                         },
                         "refundedAmount": {
                           "type": "string",
-                          "description": "Base units of a fill that didn't go through, refunded to refundTo, net of the refund's gas. In the currency the depository held for the order: usually the origin currency; on a sell of a token that Relay's solver doesn't support, a stablecoin on the origin chain"
+                          "description": "Base units of a fill that didn't go through, which the Relay Depository Contract refunded to refundTo, net of the refund's gas. In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
                         },
                         "reversedAmount": {
                           "type": "string",
@@ -730,7 +730,7 @@
                         },
                         "withdrawnAmount": {
                           "type": "string",
-                          "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after the funds were credited there. In the currency the depository held for the order"
+                          "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after Relay Protocol credited the funds there. In the currency that the Relay Depository Contract held for the order"
                         },
                         "returnedAmount": {
                           "description": "USD total of everything that went back to the user: refundedAmount, reversedAmount, and withdrawnAmount"
@@ -811,7 +811,7 @@
                             "allInPrice": {
                               "type": "string",
                               "nullable": true,
-                              "description": "USD per whole unit of the target currency after all fees, which is what `targetPrice` is compared with; null when the order could not be quoted"
+                              "description": "USD per whole unit of the target currency after all fees, which is what `limitPrice` is compared with; null when the order could not be quoted"
                             },
                             "reason": {
                               "type": "string",
@@ -822,7 +822,7 @@
                                 "insufficient_allowance"
                               ],
                               "nullable": true,
-                              "description": "Why the check did not start a fill: the all-in price is short of `targetPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
                             },
                             "checkedAt": {
                               "type": "string"
@@ -842,7 +842,7 @@
                             "allInPrice": {
                               "type": "string",
                               "nullable": true,
-                              "description": "USD per whole unit of the target currency after all fees, which is what `targetPrice` is compared with; null when the order could not be quoted"
+                              "description": "USD per whole unit of the target currency after all fees, which is what `limitPrice` is compared with; null when the order could not be quoted"
                             },
                             "reason": {
                               "type": "string",
@@ -853,13 +853,13 @@
                                 "insufficient_allowance"
                               ],
                               "nullable": true,
-                              "description": "Why the check did not start a fill: the all-in price is short of `targetPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
                             },
                             "checkedAt": {
                               "type": "string"
                             }
                           },
-                          "description": "The check whose all-in price came closest to `targetPrice`, or to `stopPrice` on a stop order: on a limit order, the highest so far for a sell and the lowest for a buy; on a stop order, the opposite. Once a check reached that price, this is the check furthest past it. Null until a check has an all-in price"
+                          "description": "The check whose all-in price came closest to `limitPrice`, or to `stopPrice` on a stop order: on a limit order, the highest so far for a sell and the lowest for a buy; on a stop order, the opposite. Once a check reached that price, this is the check furthest past it. Null until a check has an all-in price"
                         }
                       }
                     }
@@ -1295,7 +1295,7 @@
                               "requires_action",
                               "closed"
                             ],
-                            "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from Relay's first attempt to fill the order until it closes. `requires_action` when it can't close until Relay acts. `closed` when it ended."
+                            "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from the Relay platform's first attempt to fill the order until it closes. `requires_action` when it can't close until Relay acts. `closed` when it ended."
                           },
                           "outcome": {
                             "type": "string",
@@ -1341,7 +1341,7 @@
                               "sell"
                             ]
                           },
-                          "targetPrice": {
+                          "limitPrice": {
                             "type": "string"
                           },
                           "stopPrice": {
@@ -1386,7 +1386,7 @@
                             "type": "boolean"
                           },
                           "maxPriceImpact": {
-                            "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and Relay checks again."
+                            "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and the Relay platform checks again."
                           },
                           "appFees": {
                             "type": "array",
@@ -1765,7 +1765,7 @@
                           },
                           "refundedAmount": {
                             "type": "string",
-                            "description": "Base units of a fill that didn't go through, refunded to refundTo, net of the refund's gas. In the currency the depository held for the order: usually the origin currency; on a sell of a token that Relay's solver doesn't support, a stablecoin on the origin chain"
+                            "description": "Base units of a fill that didn't go through, which the Relay Depository Contract refunded to refundTo, net of the refund's gas. In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
                           },
                           "reversedAmount": {
                             "type": "string",
@@ -1773,7 +1773,7 @@
                           },
                           "withdrawnAmount": {
                             "type": "string",
-                            "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after the funds were credited there. In the currency the depository held for the order"
+                            "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after Relay Protocol credited the funds there. In the currency that the Relay Depository Contract held for the order"
                           },
                           "returnedAmount": {
                             "description": "USD total of everything that went back to the user: refundedAmount, reversedAmount, and withdrawnAmount"
@@ -1854,7 +1854,7 @@
                               "allInPrice": {
                                 "type": "string",
                                 "nullable": true,
-                                "description": "USD per whole unit of the target currency after all fees, which is what `targetPrice` is compared with; null when the order could not be quoted"
+                                "description": "USD per whole unit of the target currency after all fees, which is what `limitPrice` is compared with; null when the order could not be quoted"
                               },
                               "reason": {
                                 "type": "string",
@@ -1865,7 +1865,7 @@
                                   "insufficient_allowance"
                                 ],
                                 "nullable": true,
-                                "description": "Why the check did not start a fill: the all-in price is short of `targetPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                                "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
                               },
                               "checkedAt": {
                                 "type": "string"
@@ -1885,7 +1885,7 @@
                               "allInPrice": {
                                 "type": "string",
                                 "nullable": true,
-                                "description": "USD per whole unit of the target currency after all fees, which is what `targetPrice` is compared with; null when the order could not be quoted"
+                                "description": "USD per whole unit of the target currency after all fees, which is what `limitPrice` is compared with; null when the order could not be quoted"
                               },
                               "reason": {
                                 "type": "string",
@@ -1896,13 +1896,13 @@
                                   "insufficient_allowance"
                                 ],
                                 "nullable": true,
-                                "description": "Why the check did not start a fill: the all-in price is short of `targetPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                                "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
                               },
                               "checkedAt": {
                                 "type": "string"
                               }
                             },
-                            "description": "The check whose all-in price came closest to `targetPrice`, or to `stopPrice` on a stop order: on a limit order, the highest so far for a sell and the lowest for a buy; on a stop order, the opposite. Once a check reached that price, this is the check furthest past it. Null until a check has an all-in price"
+                            "description": "The check whose all-in price came closest to `limitPrice`, or to `stopPrice` on a stop order: on a limit order, the highest so far for a sell and the lowest for a buy; on a stop order, the opposite. Once a check reached that price, this is the check furthest past it. Null until a check has an all-in price"
                           }
                         }
                       }
@@ -2222,7 +2222,7 @@
                             "requires_action",
                             "closed"
                           ],
-                          "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from Relay's first attempt to fill the order until it closes. `requires_action` when it can't close until Relay acts. `closed` when it ended."
+                          "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from the Relay platform's first attempt to fill the order until it closes. `requires_action` when it can't close until Relay acts. `closed` when it ended."
                         },
                         "outcome": {
                           "type": "string",
@@ -2268,7 +2268,7 @@
                             "sell"
                           ]
                         },
-                        "targetPrice": {
+                        "limitPrice": {
                           "type": "string"
                         },
                         "stopPrice": {
@@ -2313,7 +2313,7 @@
                           "type": "boolean"
                         },
                         "maxPriceImpact": {
-                          "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and Relay checks again."
+                          "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and the Relay platform checks again."
                         },
                         "appFees": {
                           "type": "array",
@@ -2692,7 +2692,7 @@
                         },
                         "refundedAmount": {
                           "type": "string",
-                          "description": "Base units of a fill that didn't go through, refunded to refundTo, net of the refund's gas. In the currency the depository held for the order: usually the origin currency; on a sell of a token that Relay's solver doesn't support, a stablecoin on the origin chain"
+                          "description": "Base units of a fill that didn't go through, which the Relay Depository Contract refunded to refundTo, net of the refund's gas. In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
                         },
                         "reversedAmount": {
                           "type": "string",
@@ -2700,7 +2700,7 @@
                         },
                         "withdrawnAmount": {
                           "type": "string",
-                          "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after the funds were credited there. In the currency the depository held for the order"
+                          "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after Relay Protocol credited the funds there. In the currency that the Relay Depository Contract held for the order"
                         },
                         "returnedAmount": {
                           "description": "USD total of everything that went back to the user: refundedAmount, reversedAmount, and withdrawnAmount"
@@ -2781,7 +2781,7 @@
                             "allInPrice": {
                               "type": "string",
                               "nullable": true,
-                              "description": "USD per whole unit of the target currency after all fees, which is what `targetPrice` is compared with; null when the order could not be quoted"
+                              "description": "USD per whole unit of the target currency after all fees, which is what `limitPrice` is compared with; null when the order could not be quoted"
                             },
                             "reason": {
                               "type": "string",
@@ -2792,7 +2792,7 @@
                                 "insufficient_allowance"
                               ],
                               "nullable": true,
-                              "description": "Why the check did not start a fill: the all-in price is short of `targetPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
                             },
                             "checkedAt": {
                               "type": "string"
@@ -2812,7 +2812,7 @@
                             "allInPrice": {
                               "type": "string",
                               "nullable": true,
-                              "description": "USD per whole unit of the target currency after all fees, which is what `targetPrice` is compared with; null when the order could not be quoted"
+                              "description": "USD per whole unit of the target currency after all fees, which is what `limitPrice` is compared with; null when the order could not be quoted"
                             },
                             "reason": {
                               "type": "string",
@@ -2823,13 +2823,13 @@
                                 "insufficient_allowance"
                               ],
                               "nullable": true,
-                              "description": "Why the check did not start a fill: the all-in price is short of `targetPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
                             },
                             "checkedAt": {
                               "type": "string"
                             }
                           },
-                          "description": "The check whose all-in price came closest to `targetPrice`, or to `stopPrice` on a stop order: on a limit order, the highest so far for a sell and the lowest for a buy; on a stop order, the opposite. Once a check reached that price, this is the check furthest past it. Null until a check has an all-in price"
+                          "description": "The check whose all-in price came closest to `limitPrice`, or to `stopPrice` on a stop order: on a limit order, the highest so far for a sell and the lowest for a buy; on a stop order, the opposite. Once a check reached that price, this is the check furthest past it. Null until a check has an all-in price"
                         }
                       }
                     }
@@ -3121,7 +3121,7 @@
                             "requires_action",
                             "closed"
                           ],
-                          "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from Relay's first attempt to fill the order until it closes. `requires_action` when it can't close until Relay acts. `closed` when it ended."
+                          "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from the Relay platform's first attempt to fill the order until it closes. `requires_action` when it can't close until Relay acts. `closed` when it ended."
                         },
                         "outcome": {
                           "type": "string",
@@ -3167,7 +3167,7 @@
                             "sell"
                           ]
                         },
-                        "targetPrice": {
+                        "limitPrice": {
                           "type": "string"
                         },
                         "stopPrice": {
@@ -3212,7 +3212,7 @@
                           "type": "boolean"
                         },
                         "maxPriceImpact": {
-                          "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and Relay checks again."
+                          "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and the Relay platform checks again."
                         },
                         "appFees": {
                           "type": "array",
@@ -3591,7 +3591,7 @@
                         },
                         "refundedAmount": {
                           "type": "string",
-                          "description": "Base units of a fill that didn't go through, refunded to refundTo, net of the refund's gas. In the currency the depository held for the order: usually the origin currency; on a sell of a token that Relay's solver doesn't support, a stablecoin on the origin chain"
+                          "description": "Base units of a fill that didn't go through, which the Relay Depository Contract refunded to refundTo, net of the refund's gas. In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
                         },
                         "reversedAmount": {
                           "type": "string",
@@ -3599,7 +3599,7 @@
                         },
                         "withdrawnAmount": {
                           "type": "string",
-                          "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after the funds were credited there. In the currency the depository held for the order"
+                          "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after Relay Protocol credited the funds there. In the currency that the Relay Depository Contract held for the order"
                         },
                         "returnedAmount": {
                           "description": "USD total of everything that went back to the user: refundedAmount, reversedAmount, and withdrawnAmount"
@@ -3680,7 +3680,7 @@
                             "allInPrice": {
                               "type": "string",
                               "nullable": true,
-                              "description": "USD per whole unit of the target currency after all fees, which is what `targetPrice` is compared with; null when the order could not be quoted"
+                              "description": "USD per whole unit of the target currency after all fees, which is what `limitPrice` is compared with; null when the order could not be quoted"
                             },
                             "reason": {
                               "type": "string",
@@ -3691,7 +3691,7 @@
                                 "insufficient_allowance"
                               ],
                               "nullable": true,
-                              "description": "Why the check did not start a fill: the all-in price is short of `targetPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
                             },
                             "checkedAt": {
                               "type": "string"
@@ -3711,7 +3711,7 @@
                             "allInPrice": {
                               "type": "string",
                               "nullable": true,
-                              "description": "USD per whole unit of the target currency after all fees, which is what `targetPrice` is compared with; null when the order could not be quoted"
+                              "description": "USD per whole unit of the target currency after all fees, which is what `limitPrice` is compared with; null when the order could not be quoted"
                             },
                             "reason": {
                               "type": "string",
@@ -3722,13 +3722,13 @@
                                 "insufficient_allowance"
                               ],
                               "nullable": true,
-                              "description": "Why the check did not start a fill: the all-in price is short of `targetPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
                             },
                             "checkedAt": {
                               "type": "string"
                             }
                           },
-                          "description": "The check whose all-in price came closest to `targetPrice`, or to `stopPrice` on a stop order: on a limit order, the highest so far for a sell and the lowest for a buy; on a stop order, the opposite. Once a check reached that price, this is the check furthest past it. Null until a check has an all-in price"
+                          "description": "The check whose all-in price came closest to `limitPrice`, or to `stopPrice` on a stop order: on a limit order, the highest so far for a sell and the lowest for a buy; on a stop order, the opposite. Once a check reached that price, this is the check furthest past it. Null until a check has an all-in price"
                         }
                       }
                     }

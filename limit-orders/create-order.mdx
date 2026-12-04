@@ -6,4 +6,8 @@ playground: "simple"
 hidden: true
 ---
 
-Relay returns the order as `pending`, with the steps that its funding method needs. A permit needs `approve` (if the user's wallet has no Permit2 approval) and `authorize`. The order opens when you post the signature. A transfer needs `deposit`, and the order opens when the funds arrive in the deposit address. Nothing happens onchain at create.
+The Relay platform returns the order as `pending`, with the steps that its funding method needs.
+
+A permit needs `approve` (if the user's wallet has no Permit2 approval) and `authorize`. The order opens when you post the signature.
+
+A transfer needs `deposit`, and the order opens when the funds arrive in the deposit address. Nothing happens onchain at create.
