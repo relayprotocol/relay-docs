@@ -112,7 +112,7 @@ An order lives for 15 minutes to 30 days, as **`expiresAt`** sets. You can't cha
     - **On a sell, the stablecoin can be on a non-EVM chain,** such as USDC on Solana. Set **`recipient`** to an address on that chain.
     - **On a buy, the target must be a currency that solvers support on its chain.** [GET /chains](/references/api/get-chains) lists them under **`solverCurrencies`**. The chain can be EVM or non-EVM. On a non-EVM chain, set **`recipient`** to an address on that chain.
     - **On a sell, the target can be any ERC-20 on its chain,** except fee-on-transfer tokens. If solvers don't support the token, the order swaps it on the origin chain first, on the chains that support this swap. On other chains, create returns `UNSUPPORTED_ROUTE`.
-    - **The origin chain swap relies on the Relay platform.** The Relay platform runs the swap through a contract that Relay operates, and checks its output onchain before the deposit. Relay Protocol's settlement guarantees don't cover this step.
+    - **The origin chain swap relies on the Relay platform.** The Relay platform runs the swap through a Relay platform contract and checks its output onchain before the deposit. Relay Protocol's settlement guarantees don't cover this step.
 
     For currency pickers, we recommend that you read **`solverCurrencies`** from `/chains` and leave out the native currency. For the stablecoin, keep only the accepted stablecoins.
 
@@ -326,7 +326,7 @@ An order lives for 15 minutes to 30 days, as **`expiresAt`** sets. You can't cha
     - **An order funded at create, or one that allows partial fills, has its own deposit address.** The funds wait there until a fill uses them or the address returns them to **`refundTo`**, as a reversal. The funds leave the address only for a fill or as a reversal. A fill on a limit order, or on the limit side of an OCO order, is at the limit price or better. A fill on a stop order, or on the stop side of an OCO order, gets at least the minimum output of the quote that started it.
     - **With partial fills and a permit at trigger, the Relay platform submits the permit at the first trigger,** and the full **`amount`** moves into the order's deposit address. This can be before the first fill. Each fill then uses part of the funds.
     - **Send exactly `amount` in a transfer.** The deposit address returns funds that arrive after the order closes, and any other currency sent to the address.
-    - **Relay pays the network fee of a reversal.** A refund is different: it sends back the funds of a fill that didn't go through, and it pays its own gas. So **`refundedAmount`** is net of that gas.
+    - **The Relay platform pays the network fee of a reversal.** A refund is different: it sends back the funds of a fill that didn't go through, and it pays its own gas. So **`refundedAmount`** is net of that gas.
 
     ### Partial fills
 
@@ -635,7 +635,7 @@ An order lives for 15 minutes to 30 days, as **`expiresAt`** sets. You can't cha
     | **fundedAmount** | Funds that left the user's wallet for the order, by a pull or a transfer. | The origin currency |
     | **filledAmount** | What the recipient received. | The destination currency |
     | **refundedAmount** | Funds of a fill that didn't go through, which the Relay Depository Contract refunded to `refundTo`. A refund pays its own gas, so this amount is net of it. | The currency that the Relay Depository Contract held for the order. Usually the origin currency. On a sell of a token that solvers don't support, a stablecoin on the origin chain. |
-    | **reversedAmount** | Funds that no fill used, returned from the order's deposit address to `refundTo` (a reversal). Relay pays the network fee. | The origin currency |
+    | **reversedAmount** | Funds that no fill used, returned from the order's deposit address to `refundTo` (a reversal). The Relay platform pays the network fee. | The origin currency |
     | **withdrawnAmount** | Funds that the user withdrew from their balance in the Relay Protocol Hub, after Relay Protocol credited the funds there. See [Programmatic Withdrawals](/references/protocol/guides/withdrawals). | The currency that the Relay Depository Contract held for the order |
 
     **`requestIds`** lists the Relay requests that moved the order's funds. Include them when you contact support.

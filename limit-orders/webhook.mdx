@@ -28,7 +28,7 @@ Every entry has an **`id`** that is unique within the order, a **`createdAt`** t
 | --- | --- | --- |
 | `status` | `status`, `outcome` | The order's status changed; `outcome` is set when it closes. Every order that the user signs or funds has a `status` entry for `open`, also when a transfer funds it. An order cancelled or expired while `pending` goes straight to `closed`. |
 | `funding` | `state`, `recordId` | The funds left the user's wallet for the order: the Permit2 transfer when the Relay platform submitted the permit, or the user's transfer arriving. Shown as "Order funded". |
-| `sweep` | `state`, `recordId` | Relay Protocol moved a part of the funds from the order's deposit address into a fill. |
+| `sweep` | `state`, `recordId` | The order's deposit address moved part of the funds into the [Relay Depository Contract](/references/protocol/overview) for a fill. |
 | `fill` | `state`, `recordId` | A fill of the order. An order that fills in parts has one for each fill. |
 | `refund` | `state`, `recordId` | A refund to `refundTo` of the funds of a fill that didn't go through. |
 | `reversal` | `state` | The order's deposit address returned funds that no fill used to `refundTo`. |
