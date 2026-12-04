@@ -16,7 +16,7 @@ Shared objects, error codes, and limits are on the [Limit Orders API Reference](
 | **event** | `"order.updated"`. |
 | **timestamp** | When Relay sent the webhook, in Unix milliseconds. |
 | **data.order** | The full order as it is when the webhook is sent, in the same shape [List orders](/limit-orders/list-orders) returns. |
-| **data.entries** | The new history entries, a list in the order Relay wrote them; see below. When a transfer arrives, the list has three entries: the `open` status, the funding, and the `processing` status. |
+| **data.entries** | The new history entries, a list in the order Relay wrote them; see below. When a transfer arrives, the list has two entries: the funding and the `open` status. |
 
 ## History entry
 

@@ -44,12 +44,11 @@ Each endpoint page lists every field of the Order object from the API spec. The 
 
 | `funding` | Who moves the funds, and when |
 | --- | --- |
-| `pull_at_fill` | Relay, with the user's permit, when the order fills. The default. |
-| `pull_near_fill` | Relay, with the user's permit, when the all-in price is close to the limit price, or the stop price on a stop order. |
-| `pull_at_create` | Relay, with the user's permit, right after the user signs. |
+| `pull_near_fill` | Relay, with the user's permit, when the all-in price is close to the limit price, or the stop price on a stop order. The default. |
+| `pull_at_fill` | Relay, with the user's permit, when the order fills. |
 | `push_at_create` | The user, with a transfer to the order's deposit address. |
 
-An order funded at create, or one with `allowPartialFills`, has its own deposit address. The `deposit` step gives this address. A pull doesn't reserve the funds, so the user can spend them before the pull.
+An order with `push_at_create` or `pull_near_fill`, or one with `allowPartialFills`, has its own deposit address. On a `push_at_create` order, the `deposit` step gives this address. A pull doesn't reserve the funds, so the user can spend them before the pull. If the balance is too low when Relay is about to pull, the order stays `open` and Relay keeps checking.
 
 ### Steps
 
@@ -67,9 +66,9 @@ Each step has its own `status`, `data`, and `check`. For a `transaction` step, s
 
 | `status` | Meaning |
 | --- | --- |
-| `pending` | Created. The user hasn't signed or funded it. A `pending` order waits until `expiresAt`. |
-| `open` | The user authorized the order, with a signature or a transfer. With a permit, Relay watches the price, and the funds stay in the user's wallet. The order is `open` while Relay pulls the funds. After a failed pull, it goes back to waiting. With a transfer, the order becomes `processing` at the same moment, and the history records both statuses. |
-| `processing` | The funds have left the wallet. They wait in the order's deposit address or with Relay, or a fill, refund, or return is in progress. It starts when the funds arrive and lasts until the order closes, also between partial fills. |
+| `pending` | Created. The user hasn't signed the permit, or the transfer hasn't arrived in the deposit address. A `pending` order waits until `expiresAt`. |
+| `open` | The permit is signed, or the transfer is in the order's deposit address. The order waits for its price. |
+| `processing` | Relay started a pull or a fill. It lasts until the order closes, also while funds wait in the deposit address between partial fills. |
 | `requires_action` | The order can't close until Relay acts. `requiredAction` says why. |
 | `closed` | Final. See `outcome`. |
 
