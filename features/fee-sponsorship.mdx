@@ -232,7 +232,7 @@ In this example, a user bridges USDC from Solana to Base. The `depositFeePayer` 
 Some Solana-origin swaps create a temporary token account, use it in the deposit, and close it in the same transaction. When the account closes, its rent goes back to **`depositFeePayer`**. If you do not set **`depositFeePayer`**, the user pays this rent and gets it back in the same transaction. Setting **`depositFeePayer`** does not change where refunds for failed swaps go. They still go to the user, or to **`refundTo`** if you set it.
 
 <Warning>
-Set the fee payer in the quote request. Do not change the fee payer after you get the quote. Relay builds the deposit instructions for the address in the quote. If a wallet or sponsorship service changes the fee payer after the quote, the rent still goes back to the user, even when that service paid for the temporary account.
+Set the fee payer in the quote request. Do not change the fee payer after you get the quote. Relay builds the deposit instructions for the address in the quote. If a wallet or sponsorship service changes the fee payer after the quote, the rent still goes to the address in the quote. That is **`depositFeePayer`**, or the user if the quote did not set it. This is true even when that service paid for the temporary account.
 </Warning>
 
 #### Requirements
