@@ -190,7 +190,7 @@
             },
             "in": "header",
             "name": "x-api-key",
-            "required": false,
+            "required": true,
             "description": "API key for authentication."
           },
           {
@@ -1249,7 +1249,7 @@
             },
             "in": "header",
             "name": "x-api-key",
-            "required": false,
+            "required": true,
             "description": "API key for authentication."
           }
         ],
@@ -2185,7 +2185,7 @@
             },
             "in": "header",
             "name": "x-api-key",
-            "required": false,
+            "required": true,
             "description": "API key for authentication."
           }
         ],
@@ -3091,7 +3091,7 @@
             },
             "in": "header",
             "name": "x-api-key",
-            "required": false,
+            "required": true,
             "description": "API key for authentication."
           }
         ],
