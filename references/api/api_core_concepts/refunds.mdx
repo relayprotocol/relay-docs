@@ -6,7 +6,7 @@ description: 'Learn how Relay handles refunds.'
 The Relay platform tracks refunds when a bridge or swap cannot complete. Solvers can return funds on the origin chain instead of filling on the destination chain. This page describes platform refund behavior; see [protocol refunds](/references/protocol/how-it-works#refunds) for how those transfers settle.
 
 ## What is a refund?
-A refund returns funds to a user when a swap or bridge cannot be completed. Refunds are paid on the origin chain to the `refundTo` address supplied on the quote. If `refundTo` is not set, Relay refunds the `user` address. If that address is not valid on the origin chain, Relay refunds the address that made the deposit. [Deposit addresses](/features/deposit-addresses#refund-behavior) require `refundTo`.
+A refund returns funds to a user when a swap or bridge cannot be completed. Refunds are paid on the origin chain to the `refundTo` address supplied on the quote. If `refundTo` is not set, Relay refunds the `user` address. [Deposit addresses](/features/deposit-addresses#refund-behavior) require `refundTo`.
 
 ## What causes refunds to happen?
 A refund is triggered when the swap or bridge fails to complete.
