@@ -28,10 +28,10 @@
                   "type",
                   "user",
                   "side",
-                  "targetCurrency",
-                  "targetChainId",
-                  "settlementCurrency",
-                  "settlementChainId",
+                  "originCurrency",
+                  "originChainId",
+                  "destinationCurrency",
+                  "destinationChainId",
                   "amount",
                   "expiresAt"
                 ],
@@ -43,7 +43,7 @@
                       "stop",
                       "oco"
                     ],
-                    "description": "`limit` fills at the limit price or better. `stop` buys or sells at the market price when the price reaches `stopPrice`. `oco` has a limit side and a stop side on one amount."
+                    "description": "`limit` fills at the limit price or better. `stop` buys or sells at the market price when the price reaches `stopPrice`. `oco` has a limit side and a stop side on one amount; at launch, a take profit with a stop loss on a sell."
                   },
                   "user": {
                     "type": "string",
@@ -55,44 +55,47 @@
                   },
                   "refundTo": {
                     "type": "string",
-                    "description": "Receives refunds and returns on the origin chain; defaults to user. Can't change after create"
+                    "description": "Receives refunds and reversals on the origin chain; defaults to user. Can't change after create"
                   },
                   "side": {
                     "type": "string",
                     "enum": [
                       "buy",
                       "sell"
-                    ]
+                    ],
+                    "description": "`sell` gives the target for a stablecoin; `buy` gives a stablecoin for the target"
                   },
-                  "targetCurrency": {
+                  "originCurrency": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Currency to buy or sell"
+                    "description": "What the user gives. On a sell, the target; on a buy, an accepted stablecoin. Must differ from destinationCurrency"
                   },
-                  "targetChainId": {
-                    "type": "number"
+                  "originChainId": {
+                    "type": "number",
+                    "description": "Chain of originCurrency, where every step runs"
                   },
-                  "settlementCurrency": {
+                  "destinationCurrency": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "An accepted stablecoin"
+                    "description": "What the recipient gets. On a sell, an accepted stablecoin; on a buy, the target"
                   },
-                  "settlementChainId": {
-                    "type": "number"
+                  "destinationChainId": {
+                    "type": "number",
+                    "description": "Chain of destinationCurrency"
                   },
                   "targetPrice": {
                     "type": "string",
                     "pattern": "^(?=.*[1-9])[0-9]+(\\.[0-9]{1,18})?$",
-                    "description": "USD per unit of targetCurrency, all-in. Sell: minimum net proceeds per unit. Buy: maximum total cost per unit. Required on `limit` and `oco` orders"
+                    "description": "Price of 1 unit of the target in the stablecoin, all-in. Sell: minimum net proceeds per unit. Buy: maximum total cost per unit. Required on `limit` and `oco` orders"
                   },
                   "stopPrice": {
                     "type": "string",
-                    "description": "USD per unit of targetCurrency, all-in, at which a stop order starts. Required on `stop` and `oco` orders."
+                    "description": "Price of 1 unit of the target in the stablecoin, all-in, at which a stop order starts. Required on `stop` and `oco` orders."
                   },
                   "amount": {
                     "type": "string",
                     "pattern": "^[0-9]+$",
-                    "description": "Base units of the currency spent: targetCurrency for a sell, settlementCurrency for a buy"
+                    "description": "Base units of originCurrency"
                   },
                   "expiresAt": {
                     "type": "string",
@@ -106,7 +109,7 @@
                       "transfer"
                     ],
                     "default": "permit",
-                    "description": "`permit`: Relay pulls the funds with the user's Permit2 permit. `transfer`: the user sends the funds to the order's deposit address. The field names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch."
+                    "description": "`permit`: Relay submits the user's Permit2 permit, and the Permit2 contract moves the funds from the user's wallet. `transfer`: the user sends the funds to the order's deposit address. The field names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch."
                   },
                   "fundingTime": {
                     "type": "string",
@@ -114,7 +117,7 @@
                       "trigger",
                       "create"
                     ],
-                    "description": "`trigger`: Relay pulls the funds when the order is about to fill. `create`: the funds move right after the user signs or sends them. Defaults to `trigger` with a permit and `create` with a transfer. A transfer can't use `trigger`. The field names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch."
+                    "description": "`trigger`: Relay submits the permit when the order is about to fill. `create`: the funds move right after the user signs or sends them. Defaults to `trigger` with a permit and `create` with a transfer. A transfer can't use `trigger`. The field names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch."
                   },
                   "allowPartialFills": {
                     "type": "boolean",
@@ -238,7 +241,7 @@
                             "stop",
                             "oco"
                           ],
-                          "description": "`limit` fills at the limit price or better. `stop` buys or sells at the market price when the price reaches `stopPrice`. `oco` has a limit side and a stop side on one amount."
+                          "description": "`limit` fills at the limit price or better. `stop` buys or sells at the market price when the price reaches `stopPrice`. `oco` has a limit side and a stop side on one amount; at launch, a take profit with a stop loss on a sell."
                         },
                         "status": {
                           "type": "string",
@@ -259,7 +262,7 @@
                             "expired"
                           ],
                           "nullable": true,
-                          "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `refundedAmount` and `returnedAmount` show the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
+                          "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `refundedAmount`, `reversedAmount`, and `withdrawnAmount` show the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
                         },
                         "cancellationReason": {
                           "type": "string",
@@ -295,37 +298,27 @@
                             "sell"
                           ]
                         },
-                        "targetCurrency": {
-                          "type": "string"
-                        },
-                        "targetChainId": {
-                          "type": "number"
-                        },
-                        "settlementCurrency": {
-                          "type": "string"
-                        },
-                        "settlementChainId": {
-                          "type": "number"
-                        },
                         "targetPrice": {
                           "type": "string"
                         },
                         "stopPrice": {
                           "type": "string",
-                          "description": "USD per unit of targetCurrency, all-in, at which a stop order starts. Required on `stop` and `oco` orders.",
+                          "description": "Price of 1 unit of the target in the stablecoin, all-in, at which a stop order starts. Required on `stop` and `oco` orders.",
                           "nullable": true
                         },
                         "originChainId": {
                           "type": "number"
                         },
                         "originCurrency": {
-                          "type": "string"
+                          "type": "string",
+                          "description": "What the user gives: the target on a sell, an accepted stablecoin on a buy"
                         },
                         "destinationChainId": {
                           "type": "number"
                         },
                         "destinationCurrency": {
-                          "type": "string"
+                          "type": "string",
+                          "description": "What the recipient gets: an accepted stablecoin on a sell, the target on a buy"
                         },
                         "amount": {
                           "type": "string"
@@ -721,7 +714,7 @@
                         },
                         "fundedAmount": {
                           "type": "string",
-                          "description": "Base units of the currency spent that left the wallet for the order, by a pull or a transfer"
+                          "description": "Base units of the origin currency that left the user's wallet for the order, by a pull or a transfer"
                         },
                         "filledAmount": {
                           "type": "string",
@@ -729,15 +722,18 @@
                         },
                         "refundedAmount": {
                           "type": "string",
-                          "description": "Base units of a fill that didn't go through, refunded to refundTo, net of the refund's gas. Usually the currency spent; on a sell of a token that Relay doesn't hold, a stablecoin on the origin chain"
+                          "description": "Base units of a fill that didn't go through, refunded to refundTo, net of the refund's gas. In the currency the depository held for the order: usually the origin currency; on a sell of a token that Relay's solver doesn't support, a stablecoin on the origin chain"
                         },
-                        "returnedAmount": {
+                        "reversedAmount": {
                           "type": "string",
-                          "description": "Base units of the currency spent that no fill used, returned from the order's deposit address to refundTo"
+                          "description": "Base units of the origin currency that no fill used, returned from the order's deposit address to refundTo (a reversal)"
                         },
                         "withdrawnAmount": {
                           "type": "string",
-                          "description": "Base units that the user withdrew from their balance on Relay, after Relay credited the funds there"
+                          "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after the funds were credited there. In the currency the depository held for the order"
+                        },
+                        "returnedAmount": {
+                          "description": "USD total of everything that went back to the user: refundedAmount, reversedAmount, and withdrawnAmount"
                         },
                         "steps": {
                           "type": "array",
@@ -1288,7 +1284,7 @@
                               "stop",
                               "oco"
                             ],
-                            "description": "`limit` fills at the limit price or better. `stop` buys or sells at the market price when the price reaches `stopPrice`. `oco` has a limit side and a stop side on one amount."
+                            "description": "`limit` fills at the limit price or better. `stop` buys or sells at the market price when the price reaches `stopPrice`. `oco` has a limit side and a stop side on one amount; at launch, a take profit with a stop loss on a sell."
                           },
                           "status": {
                             "type": "string",
@@ -1309,7 +1305,7 @@
                               "expired"
                             ],
                             "nullable": true,
-                            "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `refundedAmount` and `returnedAmount` show the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
+                            "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `refundedAmount`, `reversedAmount`, and `withdrawnAmount` show the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
                           },
                           "cancellationReason": {
                             "type": "string",
@@ -1345,37 +1341,27 @@
                               "sell"
                             ]
                           },
-                          "targetCurrency": {
-                            "type": "string"
-                          },
-                          "targetChainId": {
-                            "type": "number"
-                          },
-                          "settlementCurrency": {
-                            "type": "string"
-                          },
-                          "settlementChainId": {
-                            "type": "number"
-                          },
                           "targetPrice": {
                             "type": "string"
                           },
                           "stopPrice": {
                             "type": "string",
-                            "description": "USD per unit of targetCurrency, all-in, at which a stop order starts. Required on `stop` and `oco` orders.",
+                            "description": "Price of 1 unit of the target in the stablecoin, all-in, at which a stop order starts. Required on `stop` and `oco` orders.",
                             "nullable": true
                           },
                           "originChainId": {
                             "type": "number"
                           },
                           "originCurrency": {
-                            "type": "string"
+                            "type": "string",
+                            "description": "What the user gives: the target on a sell, an accepted stablecoin on a buy"
                           },
                           "destinationChainId": {
                             "type": "number"
                           },
                           "destinationCurrency": {
-                            "type": "string"
+                            "type": "string",
+                            "description": "What the recipient gets: an accepted stablecoin on a sell, the target on a buy"
                           },
                           "amount": {
                             "type": "string"
@@ -1771,7 +1757,7 @@
                           },
                           "fundedAmount": {
                             "type": "string",
-                            "description": "Base units of the currency spent that left the wallet for the order, by a pull or a transfer"
+                            "description": "Base units of the origin currency that left the user's wallet for the order, by a pull or a transfer"
                           },
                           "filledAmount": {
                             "type": "string",
@@ -1779,15 +1765,18 @@
                           },
                           "refundedAmount": {
                             "type": "string",
-                            "description": "Base units of a fill that didn't go through, refunded to refundTo, net of the refund's gas. Usually the currency spent; on a sell of a token that Relay doesn't hold, a stablecoin on the origin chain"
+                            "description": "Base units of a fill that didn't go through, refunded to refundTo, net of the refund's gas. In the currency the depository held for the order: usually the origin currency; on a sell of a token that Relay's solver doesn't support, a stablecoin on the origin chain"
                           },
-                          "returnedAmount": {
+                          "reversedAmount": {
                             "type": "string",
-                            "description": "Base units of the currency spent that no fill used, returned from the order's deposit address to refundTo"
+                            "description": "Base units of the origin currency that no fill used, returned from the order's deposit address to refundTo (a reversal)"
                           },
                           "withdrawnAmount": {
                             "type": "string",
-                            "description": "Base units that the user withdrew from their balance on Relay, after Relay credited the funds there"
+                            "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after the funds were credited there. In the currency the depository held for the order"
+                          },
+                          "returnedAmount": {
+                            "description": "USD total of everything that went back to the user: refundedAmount, reversedAmount, and withdrawnAmount"
                           },
                           "steps": {
                             "type": "array",
@@ -2222,7 +2211,7 @@
                             "stop",
                             "oco"
                           ],
-                          "description": "`limit` fills at the limit price or better. `stop` buys or sells at the market price when the price reaches `stopPrice`. `oco` has a limit side and a stop side on one amount."
+                          "description": "`limit` fills at the limit price or better. `stop` buys or sells at the market price when the price reaches `stopPrice`. `oco` has a limit side and a stop side on one amount; at launch, a take profit with a stop loss on a sell."
                         },
                         "status": {
                           "type": "string",
@@ -2243,7 +2232,7 @@
                             "expired"
                           ],
                           "nullable": true,
-                          "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `refundedAmount` and `returnedAmount` show the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
+                          "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `refundedAmount`, `reversedAmount`, and `withdrawnAmount` show the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
                         },
                         "cancellationReason": {
                           "type": "string",
@@ -2279,37 +2268,27 @@
                             "sell"
                           ]
                         },
-                        "targetCurrency": {
-                          "type": "string"
-                        },
-                        "targetChainId": {
-                          "type": "number"
-                        },
-                        "settlementCurrency": {
-                          "type": "string"
-                        },
-                        "settlementChainId": {
-                          "type": "number"
-                        },
                         "targetPrice": {
                           "type": "string"
                         },
                         "stopPrice": {
                           "type": "string",
-                          "description": "USD per unit of targetCurrency, all-in, at which a stop order starts. Required on `stop` and `oco` orders.",
+                          "description": "Price of 1 unit of the target in the stablecoin, all-in, at which a stop order starts. Required on `stop` and `oco` orders.",
                           "nullable": true
                         },
                         "originChainId": {
                           "type": "number"
                         },
                         "originCurrency": {
-                          "type": "string"
+                          "type": "string",
+                          "description": "What the user gives: the target on a sell, an accepted stablecoin on a buy"
                         },
                         "destinationChainId": {
                           "type": "number"
                         },
                         "destinationCurrency": {
-                          "type": "string"
+                          "type": "string",
+                          "description": "What the recipient gets: an accepted stablecoin on a sell, the target on a buy"
                         },
                         "amount": {
                           "type": "string"
@@ -2705,7 +2684,7 @@
                         },
                         "fundedAmount": {
                           "type": "string",
-                          "description": "Base units of the currency spent that left the wallet for the order, by a pull or a transfer"
+                          "description": "Base units of the origin currency that left the user's wallet for the order, by a pull or a transfer"
                         },
                         "filledAmount": {
                           "type": "string",
@@ -2713,15 +2692,18 @@
                         },
                         "refundedAmount": {
                           "type": "string",
-                          "description": "Base units of a fill that didn't go through, refunded to refundTo, net of the refund's gas. Usually the currency spent; on a sell of a token that Relay doesn't hold, a stablecoin on the origin chain"
+                          "description": "Base units of a fill that didn't go through, refunded to refundTo, net of the refund's gas. In the currency the depository held for the order: usually the origin currency; on a sell of a token that Relay's solver doesn't support, a stablecoin on the origin chain"
                         },
-                        "returnedAmount": {
+                        "reversedAmount": {
                           "type": "string",
-                          "description": "Base units of the currency spent that no fill used, returned from the order's deposit address to refundTo"
+                          "description": "Base units of the origin currency that no fill used, returned from the order's deposit address to refundTo (a reversal)"
                         },
                         "withdrawnAmount": {
                           "type": "string",
-                          "description": "Base units that the user withdrew from their balance on Relay, after Relay credited the funds there"
+                          "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after the funds were credited there. In the currency the depository held for the order"
+                        },
+                        "returnedAmount": {
+                          "description": "USD total of everything that went back to the user: refundedAmount, reversedAmount, and withdrawnAmount"
                         },
                         "steps": {
                           "type": "array",
@@ -3128,7 +3110,7 @@
                             "stop",
                             "oco"
                           ],
-                          "description": "`limit` fills at the limit price or better. `stop` buys or sells at the market price when the price reaches `stopPrice`. `oco` has a limit side and a stop side on one amount."
+                          "description": "`limit` fills at the limit price or better. `stop` buys or sells at the market price when the price reaches `stopPrice`. `oco` has a limit side and a stop side on one amount; at launch, a take profit with a stop loss on a sell."
                         },
                         "status": {
                           "type": "string",
@@ -3149,7 +3131,7 @@
                             "expired"
                           ],
                           "nullable": true,
-                          "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `refundedAmount` and `returnedAmount` show the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
+                          "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `refundedAmount`, `reversedAmount`, and `withdrawnAmount` show the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
                         },
                         "cancellationReason": {
                           "type": "string",
@@ -3185,37 +3167,27 @@
                             "sell"
                           ]
                         },
-                        "targetCurrency": {
-                          "type": "string"
-                        },
-                        "targetChainId": {
-                          "type": "number"
-                        },
-                        "settlementCurrency": {
-                          "type": "string"
-                        },
-                        "settlementChainId": {
-                          "type": "number"
-                        },
                         "targetPrice": {
                           "type": "string"
                         },
                         "stopPrice": {
                           "type": "string",
-                          "description": "USD per unit of targetCurrency, all-in, at which a stop order starts. Required on `stop` and `oco` orders.",
+                          "description": "Price of 1 unit of the target in the stablecoin, all-in, at which a stop order starts. Required on `stop` and `oco` orders.",
                           "nullable": true
                         },
                         "originChainId": {
                           "type": "number"
                         },
                         "originCurrency": {
-                          "type": "string"
+                          "type": "string",
+                          "description": "What the user gives: the target on a sell, an accepted stablecoin on a buy"
                         },
                         "destinationChainId": {
                           "type": "number"
                         },
                         "destinationCurrency": {
-                          "type": "string"
+                          "type": "string",
+                          "description": "What the recipient gets: an accepted stablecoin on a sell, the target on a buy"
                         },
                         "amount": {
                           "type": "string"
@@ -3611,7 +3583,7 @@
                         },
                         "fundedAmount": {
                           "type": "string",
-                          "description": "Base units of the currency spent that left the wallet for the order, by a pull or a transfer"
+                          "description": "Base units of the origin currency that left the user's wallet for the order, by a pull or a transfer"
                         },
                         "filledAmount": {
                           "type": "string",
@@ -3619,15 +3591,18 @@
                         },
                         "refundedAmount": {
                           "type": "string",
-                          "description": "Base units of a fill that didn't go through, refunded to refundTo, net of the refund's gas. Usually the currency spent; on a sell of a token that Relay doesn't hold, a stablecoin on the origin chain"
+                          "description": "Base units of a fill that didn't go through, refunded to refundTo, net of the refund's gas. In the currency the depository held for the order: usually the origin currency; on a sell of a token that Relay's solver doesn't support, a stablecoin on the origin chain"
                         },
-                        "returnedAmount": {
+                        "reversedAmount": {
                           "type": "string",
-                          "description": "Base units of the currency spent that no fill used, returned from the order's deposit address to refundTo"
+                          "description": "Base units of the origin currency that no fill used, returned from the order's deposit address to refundTo (a reversal)"
                         },
                         "withdrawnAmount": {
                           "type": "string",
-                          "description": "Base units that the user withdrew from their balance on Relay, after Relay credited the funds there"
+                          "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after the funds were credited there. In the currency the depository held for the order"
+                        },
+                        "returnedAmount": {
+                          "description": "USD total of everything that went back to the user: refundedAmount, reversedAmount, and withdrawnAmount"
                         },
                         "steps": {
                           "type": "array",

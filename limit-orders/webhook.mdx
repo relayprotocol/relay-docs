@@ -25,17 +25,17 @@ Every entry has an `id` that is unique within the order, a `createdAt` timestamp
 | `type` | Other fields | Meaning |
 | --- | --- | --- |
 | `status` | `status`, `outcome` | The order's status changed; `outcome` is set when it closes. Every order that the user signs or funds has a `status` entry for `open`, also when a transfer funds it. An order cancelled or expired while `pending` goes straight to `closed`. |
-| `funding` | `state`, `recordId` | The user's funds left the wallet for the order: Relay's pull with the permit, or the user's transfer arriving. Shown as "Order funded". |
+| `funding` | `state`, `recordId` | The funds left the user's wallet for the order: the Permit2 transfer when Relay submitted the permit, or the user's transfer arriving. Shown as "Order funded". |
 | `sweep` | `state`, `recordId` | Relay took a part of the funds from the order's deposit address for a fill. |
 | `fill` | `state`, `recordId` | A fill of the order. An order that fills in parts has one for each fill. |
 | `refund` | `state`, `recordId` | A refund to `refundTo` of the funds of a fill that didn't go through. |
-| `return` | `state` | A return to `refundTo` of funds that no fill used, from the order's deposit address. |
-| `claim` | `state`, `recordId` | Relay credited the funds of a fill that didn't go through to the user's balance on Relay. |
+| `reversal` | `state` | The order's deposit address returned funds that no fill used to `refundTo`. |
+| `claim` | `state`, `recordId` | Relay credited the funds of a fill that didn't go through to the user's balance in the Relay Protocol Hub. |
 | `withdrawal` | `state`, `recordId` | The user withdrew a credited balance; see [Programmatic Withdrawals](/references/protocol/guides/withdrawals). |
 
 `state` is `started`, `succeeded`, or `failed`. `recordId` is the Relay request id, which `order.requestIds` also lists.
 
-A `return` entry has no `recordId`. A `funding` entry of an order with a deposit address has none either. Each amount on the order, such as `fundedAmount`, is the total of its entries in the `succeeded` state.
+A `reversal` entry has no `recordId`. A `funding` entry of an order with a deposit address has none either. Each base-unit amount on the order, such as `fundedAmount`, is the total of its entries in the `succeeded` state.
 
 ## Delivery
 
