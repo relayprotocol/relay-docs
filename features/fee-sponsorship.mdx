@@ -227,6 +227,23 @@ curl -X POST \
 
 In this example, a user bridges USDC from Solana to Base. The `depositFeePayer` address will cover the Solana transaction fees for the deposit, allowing the user to transact without holding SOL.
 
+#### Rent for temporary accounts
+
+Some Solana-origin swaps create a temporary token account, use it in the deposit, and close it in the same transaction. When the account closes, its rent goes back to **`depositFeePayer`**. If you do not set **`depositFeePayer`**, the user pays this rent and gets it back in the same transaction.
+
+<Warning>
+Set the fee payer in the quote request. Do not change the fee payer after you get the quote. Relay builds the deposit instructions for the address in the quote. If a wallet or sponsorship service changes the fee payer after the quote, the rent still goes back to the user, even when that service paid for the temporary account.
+</Warning>
+
+#### Requirements
+
+- **`depositFeePayer`** must sign the deposit transaction, so you must know the address when you request the quote. Sponsorship services that choose the fee payer when they sign, after the quote, are not supported. Use a sponsor wallet that your backend controls.
+- When you set **`depositFeePayer`** and the deposit includes a swap on Solana, Relay routes that swap only through Jupiter and DFlow. This applies even if you set other swap sources. Some tokens can get a different quote or no route.
+
+#### Response fields
+
+The `rent` values in `feeSponsorship` show the destination-chain rent that your App Balance can sponsor. Rent that **`depositFeePayer`** pays in the origin transaction is not in these fields. The sponsor wallet pays it directly on Solana.
+
 ### Solana Sponsorship Summary
 
 | Parameter | Direction | Funding Source | Use Case |
