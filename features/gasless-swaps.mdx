@@ -264,11 +264,12 @@ Use this approach for Solana-origin trades, where permits do not exist. A sponso
 
 You need a sponsor wallet funded with SOL (your backend holds its key; it never touches the client), a Relay [API key](/references/api/api-keys), and `@solana/web3.js` on your backend.
 
-Three restrictions from [Solana Fee Sponsorship](/features/fee-sponsorship#solana-fee-sponsorship) apply to every step below:
+Four restrictions from [Solana Fee Sponsorship](/features/fee-sponsorship#solana-fee-sponsorship) apply to every step below:
 
 1. **`depositFeePayer`** must be a different address from **`user`**. The quote API does not enforce this, so your app must.
 2. The sponsor signs the transaction before the user. Signing in the other order lets the user modify the transaction and drain the sponsor.
 3. Do not use **`depositFeePayer`** for same-chain Solana swaps with untrusted users. That combination is exploitable.
+4. Set **`depositFeePayer`** in the quote, and use a sponsor wallet your backend controls. Do not change the fee payer after the quote. See [Rent for temporary accounts](/features/fee-sponsorship#rent-for-temporary-accounts).
 
 ### How it works
 
@@ -376,6 +377,8 @@ Three restrictions from [Solana Fee Sponsorship](/features/fee-sponsorship#solan
 ### Fees
 
 **`depositFeePayer`** covers the origin transaction only: Solana transaction fees and rent for accounts the deposit creates. It is independent from the destination side and from your [App Balance](/features/fee-sponsorship#funding-your-app-balance). To also sponsor destination gas or rent, use [`subsidizeFees` with `rent` in `sponsoredFeeComponents`](/features/fee-sponsorship#sponsorship-parameters), which draw from your App Balance instead of the sponsor wallet.
+
+Rent for temporary token accounts that the deposit creates and closes goes back to the sponsor wallet.
 
 Each trade is one Solana deposit transaction, so the sponsor pays one fee per trade. If you also want fills to start before the deposit confirms, see [Fast Fill](/features/fast-fill).
 

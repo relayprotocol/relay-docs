@@ -6,7 +6,7 @@ description: 'Learn how Relay handles refunds.'
 The Relay platform tracks refunds when a bridge or swap cannot complete. Solvers can return funds on the origin chain instead of filling on the destination chain. This page describes platform refund behavior; see [protocol refunds](/references/protocol/how-it-works#refunds) for how those transfers settle.
 
 ## What is a refund?
-A refund returns funds to a user when a swap or bridge cannot be completed. Refunds are paid on the origin chain to the `refundTo` address supplied on the quote. If `refundTo` is not set, automatic refund is disabled.
+A refund returns funds to a user when a swap or bridge cannot be completed. Refunds are paid on the origin chain to the `refundTo` address supplied on the quote. If `refundTo` is not set, Relay refunds the `user` address. [Deposit addresses](/features/deposit-addresses#refund-behavior) require `refundTo`.
 
 ## What causes refunds to happen?
 A refund is triggered when the swap or bridge fails to complete.
@@ -53,7 +53,7 @@ The refund currency can vary by route. Relay will always attempt to refund the u
 
 
 ## Are refunds automatic & instant?
-Automatic refunds require **`refundTo`** to be set and a refundable balance large enough to cover gas. A solver submits the refund when the route's checks permit it; completion depends on the origin chain. [Screening failures](/references/api/api_core_concepts/execution-errors) and other execution errors can prevent automatic refunds.
+Automatic refunds need a valid refund address and a refundable balance large enough to cover gas. The refund address is **`refundTo`**, or the **`user`** address when `refundTo` is not set. A solver submits the refund when the route's checks permit it; completion depends on the origin chain. [Screening failures](/references/api/api_core_concepts/execution-errors) and other execution errors can prevent automatic refunds.
 
 ## How can I force a refund for testing purposes?
 You can force a refund by passing `debug-force-refund` as the referrer.
