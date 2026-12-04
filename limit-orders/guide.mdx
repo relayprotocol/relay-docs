@@ -279,7 +279,7 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
 
     - the currencies follow the rules under Configure;
     - `expiresAt` is between 15 minutes and 30 days away;
-    - the order's `type`, prices, and `funding` fit together, and partial fills are allowed only for currencies that support them;
+    - the order's `type`, prices, `fundingMethod`, and `fundingTime` fit together, and partial fills are allowed only for currencies that support them;
     - the wallet has fewer than **100** orders that are `open` or `processing`, counted across all integrators (`pending` orders don't count);
     - those orders are on fewer than **50** token pairs, or the new order is on a pair that the wallet already trades;
     - the wallet holds at least `amount` of the currency it spends right now. The balance isn't reserved, so two orders can rely on the same funds.
@@ -337,7 +337,7 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
     Each step in the order's `steps` array has its own `status`, `data`, and `check`. [Steps](/limit-orders/api-reference#steps) says when each step appears. Run the `incomplete` steps in order:
 
     - **`approve`** (`transaction`): approves Permit2 to spend the token. It appears only when the wallet hasn't approved Permit2 for this token. Send the transaction. Wait for the receipt.
-    - **`authorize`** (`signature`, EIP-712): the Permit2 permit that allows Relay to pull the funds at the time that `funding` sets.
+    - **`authorize`** (`signature`, EIP-712): the Permit2 permit that allows Relay to pull the funds at the time that `fundingTime` sets.
       1. Sign `data.sign`.
       2. Post `data.post.body` to `data.post.endpoint` ([Sign an order](/limit-orders/sign-order)). Put the signature in the `signature` query parameter.
       3. Read the order in the response. It is now `open`.
