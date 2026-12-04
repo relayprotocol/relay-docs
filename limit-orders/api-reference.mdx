@@ -42,13 +42,17 @@ Each endpoint page lists every field of the Order object from the API spec. The 
 
 ### Funding
 
-| `funding` | Who moves the funds, and when |
-| --- | --- |
-| `pull_near_fill` | Relay, with the user's permit, when the all-in price is close to the limit price, or the stop price on a stop order. The default. |
-| `pull_at_fill` | Relay, with the user's permit, when the order fills. |
-| `push_at_create` | The user, with a transfer to the order's deposit address. |
+<Note>
+The names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch.
+</Note>
 
-An order with `push_at_create` or `pull_near_fill`, or one with `allowPartialFills`, has its own deposit address. On a `push_at_create` order, the `deposit` step gives this address. A pull doesn't reserve the funds, so the user can spend them before the pull. If the balance is too low when Relay is about to pull, the order stays `open` and Relay keeps checking.
+| `fundingMethod` | `fundingTime` | Who moves the funds, and when |
+| --- | --- | --- |
+| `permit` (default) | `trigger` (default with a permit) | Relay, with the user's permit, when the order is about to fill. Relay chooses the exact moment. |
+| `permit` | `create` | Relay, with the user's permit, right after the user signs. |
+| `transfer` | `create` (default with a transfer) | The user, with a transfer to the order's deposit address. |
+
+A transfer can't use `trigger`. An order funded at create, or one with `allowPartialFills`, has its own deposit address. On an order funded with a transfer, the `deposit` step gives this address. A pull doesn't reserve the funds, so the user can spend them before the pull. If the balance is too low when Relay is about to pull, the order waits, and Relay keeps checking.
 
 ### Steps
 
@@ -58,7 +62,7 @@ Each step has its own `status`, `data`, and `check`. For a `transaction` step, s
 | --- | --- |
 | `approve` | On a `pending` order, when the wallet hasn't approved Permit2 for the token. A transaction that approves Permit2. |
 | `authorize` | On a `pending` order funded with a permit. The Permit2 permit to sign. Its `post` is `/orders/{orderId}/signature`, and its `check` is `GET /orders?orderId={orderId}`. |
-| `deposit` | On a `pending` order with `push_at_create`. The user's transfer of `amount` to the order's deposit address. The `depositAddress` object gives the address, as on a [deposit address quote](/features/deposit-addresses). |
+| `deposit` | On a `pending` order funded with a transfer. The user's transfer of `amount` to the order's deposit address. The `depositAddress` object gives the address, as on a [deposit address quote](/features/deposit-addresses). |
 | `cancel` | After an onchain cancel, while the permit is valid and unused. A transaction to Permit2 that burns the permit's nonce. |
 | `withdraw` | Reserved. No order produces it during the beta. |
 
@@ -67,12 +71,12 @@ Each step has its own `status`, `data`, and `check`. For a `transaction` step, s
 | `status` | Meaning |
 | --- | --- |
 | `pending` | Created. The user hasn't signed the permit, or the transfer hasn't arrived in the deposit address. A `pending` order waits until `expiresAt`. |
-| `open` | The permit is signed, or the transfer is in the order's deposit address. The order waits for its price. |
-| `processing` | Relay started a pull or a fill. It lasts until the order closes, also while funds wait in the deposit address between partial fills. |
+| `open` | The funds are committed: the permit is signed, or the funds are in the order's deposit address. The order waits for its price. |
+| `processing` | Relay triggered the order: it made its first attempt to fill the order, including a pull of the funds. It lasts until the order closes, also between partial fills and after an attempt that fails, such as a fill above `maxPriceImpact`. |
 | `requires_action` | The order can't close until Relay acts. `requiredAction` says why. |
 | `closed` | Final. See `outcome`. |
 
-Every order that the user signs or funds passes through the statuses in the same sequence, whatever its `funding`. An order cancelled or expired while `pending` goes straight to `closed`. Statuses only move forward, and they describe the whole order. A movement that fails shows in its history entry. If Relay never received an order's funds, the order closes as `expired` at `expiresAt`.
+Every order that the user signs or funds passes through the statuses in the same sequence, whatever its funding. An order cancelled or expired while `pending` goes straight to `closed`. Statuses only move forward, and they describe the whole order. A movement that fails shows in its history entry. If Relay never received an order's funds, the order closes as `expired` at `expiresAt`.
 
 ### Outcomes
 
@@ -104,7 +108,7 @@ Relay can add more values. Show an order with an unknown `requiredAction` as an 
 | `no_route` | No route can currently quote the order. |
 | `price_not_reached` | The all-in price hasn't reached the limit price, or the stop price on a stop. |
 
-`reason` is `null` when nothing stopped the fill. An order short of balance or Permit2 allowance doesn't start a fill. It stays `open` until the user fixes the problem or the order expires. These two reasons apply only before the funds leave the wallet.
+`reason` is `null` when nothing stopped the fill. An order short of balance or Permit2 allowance doesn't fill. It waits until the user fixes the problem or the order expires. These two reasons apply only before the funds leave the wallet.
 
 ### Amounts
 
@@ -135,10 +139,10 @@ Schema validation errors return only `message`. Examples are a missing field or 
 
 | `errorCode` | Status | Endpoints | When |
 | --- | --- | --- | --- |
-| `INVALID_REQUEST_PARAMS` | 400 | Create, sign | One of these:<br />• `expiresAt` is outside 15 minutes to 30 days.<br />• The target and settlement currency are the same.<br />• The prices don't match `type`. A `limit` needs `targetPrice`, a `stop` needs `stopPrice` and no `targetPrice`, and an `oco` needs both.<br />• Sponsorship options are set without `subsidizeFees`.<br />• On a `limit` or `oco` order, `targetPrice` and `amount` give a zero minimum output.<br />• `pull_near_fill` is set on a sell of a token that Relay doesn't hold.<br />• A sign request has no signature. |
+| `INVALID_REQUEST_PARAMS` | 400 | Create, sign | One of these:<br />• `expiresAt` is outside 15 minutes to 30 days.<br />• The target and settlement currency are the same.<br />• The prices don't match `type`. A `limit` needs `targetPrice`, a `stop` needs `stopPrice` and no `targetPrice`, and an `oco` needs both.<br />• Sponsorship options are set without `subsidizeFees`.<br />• On a `limit` or `oco` order, `targetPrice` and `amount` give a zero minimum output.<br />• `fundingMethod` is `transfer` and `fundingTime` is `trigger`.<br />• A sign request has no signature. |
 | `INVALID_ADDRESS` | 400 | Create | `user` or `refundTo` isn't a valid address on the origin chain: `settlementChainId` on a buy, `targetChainId` on a sell. Or `recipient` isn't a valid address on the destination chain: `targetChainId` on a buy, `settlementChainId` on a sell. `recipient` defaults to `user`, so set it when the destination is on a non-EVM chain. |
 | `UNSUPPORTED_CURRENCY` | 400 | Create | One of these:<br />• The target is the native currency.<br />• Relay doesn't hold a buy's target.<br />• A sell's target isn't a token on its chain.<br />• The settlement currency isn't an accepted stablecoin.<br />• The token charges a fee on transfer.<br />• The token is restricted, and your app isn't enabled for it.<br />• The order allows partial fills, and its currency doesn't support them. |
-| `UNSUPPORTED_ROUTE` | 400 | Create | One of these:<br />• `funding` can't fund the currency spent. A pull needs an ERC-20 on an EVM chain with Permit2. A transfer needs an EVM chain or Solana.<br />• The origin chain doesn't support a swap of a token that Relay doesn't hold.<br />• Relay blocks the route on the origin chain. |
+| `UNSUPPORTED_ROUTE` | 400 | Create | One of these:<br />• The funding method can't fund the currency spent. A pull needs an ERC-20 on an EVM chain with Permit2. A transfer needs an EVM chain or Solana.<br />• The origin chain doesn't support a swap of a token that Relay doesn't hold.<br />• Relay blocks the route on the origin chain. |
 | `AMOUNT_TOO_LOW` | 400 | Create | The amount is too small to cover the fees and the route's minimums. There is no fixed minimum order size. |
 | `NO_QUOTES` | 400 | Create | Relay can't quote the order for another reason. Examples are no route, an amount that is too high, or an invalid app fee recipient. `message` gives the reason. |
 | `INSUFFICIENT_FUNDS` | 400 | Create | The wallet holds less than `amount` of the currency it spends. |

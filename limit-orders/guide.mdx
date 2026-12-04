@@ -21,26 +21,26 @@ Each step shows the Relay SDK and the API. Every endpoint, field, and error code
 
 ## How a limit order works
 
-How an order runs depends on its `funding`. With a `pull_*` value, Relay pulls the funds from the wallet with a permit. With a `push_*` value, the user pushes the funds to the order in a transfer.
+How an order runs depends on how it's funded. With a permit (`fundingMethod: "permit"`), Relay pulls the funds from the wallet. With a transfer (`fundingMethod: "transfer"`), the user sends the funds to the order.
 
 <Tabs>
   <Tab title="Pull (permit)">
-    This flow is `pull_near_fill`, the default: use it when the funds should stay in the user's wallet until the order is about to fill.
+    This flow is a permit at trigger, the default: use it when the funds should stay in the user's wallet until the order is about to fill.
 
     ![Limit order lifecycle with a permit](/images/limit-order-lifecycle-pull.png)
 
     1. **Create.** Send the order to [`POST /orders`](/limit-orders/create-order). Relay checks and prices the order. Relay returns it as `pending`, with the steps that the user must complete.
     2. **Sign.** The user approves Permit2, one time for each token, and signs the order's permit. You post the signature to [`POST /orders/{orderId}/signature`](/limit-orders/sign-order). The order becomes `open`.
     3. **Watch.** Relay prices the order with a quote that it can execute. The quote includes all fees, so Relay compares the all-in price with the limit price.
-    4. **Pull and fill.** When the all-in price is close to the limit price, Relay pulls the funds, and the order becomes `processing`. When a quote meets the limit price, a solver fills the order. The recipient gets the limit price or better.
+    4. **Pull and fill.** When the order is about to fill, Relay pulls the funds, and the order becomes `processing`. When a quote meets the limit price, a solver fills the order. The recipient gets the limit price or better.
     5. **Close.** The order becomes `closed`. Its `outcome` is `filled`, `cancelled`, or `expired`.
   </Tab>
   <Tab title="Push (transfer)">
-    This flow is `push_at_create`: use it when the currency spent is on Solana, or when the wallet can't sign a permit.
+    This flow is a transfer at create: use it when the currency spent is on Solana, or when the wallet can't sign a permit.
 
     ![Limit order lifecycle with a transfer](/images/limit-order-lifecycle-push.png)
 
-    1. **Create.** Send the order to [`POST /orders`](/limit-orders/create-order) with `funding: "push_at_create"`. Relay checks and prices the order. Relay returns it as `pending`, with a `deposit` step that gives the order's deposit address.
+    1. **Create.** Send the order to [`POST /orders`](/limit-orders/create-order) with `fundingMethod: "transfer"`. Relay checks and prices the order. Relay returns it as `pending`, with a `deposit` step that gives the order's deposit address.
     2. **Send.** The user sends `amount` of the currency spent to the deposit address. When the funds arrive, the order becomes `open`.
     3. **Watch.** The funds wait in the deposit address while Relay watches the price.
     4. **Fill.** When a quote meets the limit price, a solver fills the order from the funds in the deposit address, and the order becomes `processing`. The recipient gets the limit price or better.
@@ -48,19 +48,19 @@ How an order runs depends on its `funding`. With a `pull_*` value, Relay pulls t
   </Tab>
 </Tabs>
 
-`pull_at_fill` follows the Pull flow, but Relay pulls the funds only when a quote meets the limit price, right before the fill. See [Funding](#funding).
+A permit at create follows the Pull flow, but Relay pulls the funds into the order's deposit address right after the user signs. The order stays `open` until it triggers. See [Funding](#funding).
 
 All orders share these statuses:
 
 | Status | What it means | What the user can do |
 | --- | --- | --- |
 | `pending` | Created. The user hasn't signed the permit, or the transfer hasn't arrived in the deposit address. | Sign the order or send the funds. Or cancel. |
-| `open` | The permit is signed, or the transfer is in the order's deposit address. The order waits for its price. | Cancel. |
-| `processing` | Relay started a pull or a fill. The order stays `processing` until it closes, also while funds wait in its deposit address for the next fill. | Wait, or cancel; see [Cancel an order](#cancel-an-order). |
+| `open` | The funds are committed: the permit is signed, or the funds are in the order's deposit address. The order waits for its price. | Cancel. |
+| `processing` | Relay triggered the order: it made its first attempt to fill the order, including a pull of the funds. The order stays `processing` until it closes. | Wait, or cancel; see [Cancel an order](#cancel-an-order). |
 | `requires_action` | The order can't close until Relay acts. `requiredAction` says why. | Check [`requiredAction`](/limit-orders/api-reference#required-actions). |
 | `closed` | Final. `outcome` says how the order ended: `filled`, `cancelled`, or `expired`. See [Outcomes](#outcomes). | Nothing. |
 
-Every order that the user signs or funds passes through these statuses in the same sequence, whatever its `funding`. Only the time in each status differs. An order cancelled or expired while `pending` goes straight to `closed`. A status never moves back. It describes the whole order, so an order that fills in parts stays `processing` between its fills.
+Every order that the user signs or funds passes through these statuses in the same sequence, whatever its funding. Only the time in each status differs. An order cancelled or expired while `pending` goes straight to `closed`. A status never moves back. It describes the whole order, so an order that fills in parts stays `processing` between its fills. An attempt that fails also keeps the order `processing`, and Relay checks again. For example, a pull fails, or a fill's price impact is above `maxPriceImpact`. The history shows each fill and each failed attempt.
 
 An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change an order after you create it. To use a different price, amount, or expiry, cancel the order and create a new one.
 
@@ -169,11 +169,13 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
     | Property | Description | Required |
     | --- | --- | --- |
     | **type** | `limit`, `stop`, or `oco`. See [Stop and OCO orders](#stop-and-oco-orders). | ✅ |
-    | **targetPrice** | USD per 1 whole unit of the target, **all-in**: after Relay's fees, gas, and your app fees. On a sell it is the minimum net proceeds per unit; on a buy, the maximum total cost per unit. A decimal string with up to 18 decimal places. Orders have no slippage setting: on a limit order, `targetPrice` is the only bound on a fill. | ✅ (❌ on a stop order) |
+    | **targetPrice** | USD per 1 whole unit of the target, **all-in**: after Relay's fees, gas, and your app fees. On a sell it is the minimum net proceeds per unit; on a buy, the maximum total cost per unit. A decimal string with up to 18 decimal places. Orders have no slippage setting: on a limit order, `targetPrice` bounds the price of a fill, and `maxPriceImpact` bounds its price impact. Relay's fees and gas are set when the fill runs, so they can change after create. | ✅ (❌ on a stop order) |
     | **stopPrice** | USD per 1 whole unit of the target, all-in, that starts a stop order's fill. Only on `stop` and `oco` orders. | ❌ (✅ on a stop or OCO order) |
     | **amount** | Base units of the currency spent: the target on a sell, the settlement currency on a buy. Here `100000` is 0.001 cbBTC. | ✅ |
     | **expiresAt** | RFC 3339 time, at least 15 minutes and at most 30 days from now. The clock starts at create, not at signing. | ✅ |
-    | **funding** | How and when the funds leave the wallet: `pull_near_fill` (the default), `pull_at_fill`, or `push_at_create`. See [Funding](#funding). | ❌ |
+    | **fundingMethod** | `permit` (the default) or `transfer`. See [Funding](#funding). | ❌ |
+    | **fundingTime** | `trigger` or `create`. The default is `trigger` with a permit and `create` with a transfer. | ❌ |
+    | **maxPriceImpact** | The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and Relay checks again. | ❌ |
     | **allowPartialFills** | `true` lets the order fill in parts. Without it, the order fills whole or not at all. See [Partial fills](#partial-fills). | ❌ |
     | **recipient**, **refundTo** | Who receives the output, and who receives refunds and returns. Both default to `user`. `refundTo` can't change after create. | ❌ |
     | **clientOrderId** | Your own id for the order, 1–128 characters. You can use each id one time. | ❌ |
@@ -208,7 +210,8 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
         "destinationChainId": 4663,
         "destinationCurrency": "0x5fc5360d0400a0fd4f2af552add042d716f1d168",
         "amount": "100000",
-        "funding": "pull_near_fill",
+        "fundingMethod": "permit",
+        "fundingTime": "trigger",
         "allowPartialFills": false,
         "fees": { "gas": { ... }, "relayer": { ... }, "app": { ... } },
         "createdAt": "2026-11-15T12:00:00.000Z",
@@ -287,20 +290,25 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
 
     ### Funding
 
-    `funding` sets who moves the user's funds, and when. With the two `pull_*` values, the user approves Permit2 in the `approve` step, if needed, and signs a permit in the `authorize` step. Relay pulls the funds with that permit. With `push_at_create`, the user sends a transfer in the `deposit` step.
+    Two fields set who moves the user's funds, and when: `fundingMethod` and `fundingTime`. With a permit, the user approves Permit2 in the `approve` step, if needed, and signs a permit in the `authorize` step. Relay pulls the funds with that permit. With a transfer, the user sends the funds in the `deposit` step.
 
-    | `funding` | The funds leave the wallet | Use it when |
+    <Note>
+    The names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch.
+    </Note>
+
+    | Method and time | The funds leave the wallet | Use it when |
     | --- | --- | --- |
-    | `pull_near_fill` (default) | When the price is close to the limit price | The funds should stay in the wallet until the order is about to fill, and the fill should be fast. |
-    | `pull_at_fill` | When the order fills | The funds should stay in the wallet until the order fills. |
-    | `push_at_create` | When the user's transfer arrives | The currency spent is on Solana, or the wallet can't sign a permit. |
+    | `permit`, `trigger` (default) | When the order is about to fill | The funds should stay in the wallet until the order is about to fill. |
+    | `permit`, `create` | Right after the user signs | The funds should be ready, so a fill never waits on a pull. |
+    | `transfer`, `create` | When the user's transfer arrives | The currency spent is on Solana, or the wallet can't sign a permit. |
 
     - **A pull needs an ERC-20 on an EVM chain with Permit2**, and a wallet that can sign the permit. A transfer works on EVM chains and Solana.
-    - **A pull doesn't reserve the funds.** Until Relay pulls, the user can still spend them. If the balance is too low when Relay is about to pull, the order doesn't cancel. It stays `open` with `latestPriceCheck.reason` set to `insufficient_balance`, and Relay keeps checking until the funds are back or the order closes.
-    - **`pull_near_fill` pulls when the all-in price is close to the limit price,** or to the stop price on a stop order. If the price is already close when the user signs, the pull can come soon after signing.
-    - **`pull_near_fill` isn't available on a sell of a token that Relay doesn't hold.** For these sells, set `funding` to `pull_at_fill` or `push_at_create`.
-    - **An order with `push_at_create` or `pull_near_fill`, or one that allows partial fills, has its own deposit address.** The funds wait there until a fill uses them or Relay returns them to `refundTo`. The funds leave the address only for a fill or as a return. A fill on a limit order, or on the limit side of an OCO order, is at the limit price or better. A fill on a stop order, or on the stop side of an OCO order, gets at least the minimum output of the quote that started it.
-    - **A transfer can differ from `amount`.** If less arrives, Relay cancels the order and returns the transfer to `refundTo`. If more arrives, the order fills `amount`, and Relay returns the excess when the order closes. Relay also returns funds that arrive after the order closes, and any other currency sent to the address.
+    - **A transfer can't use `fundingTime: "trigger"`.** Create returns `400 INVALID_REQUEST_PARAMS`.
+    - **A pull doesn't reserve the funds.** Until Relay pulls, the user can still spend them. If the balance is too low when Relay is about to pull, the order doesn't cancel. It waits with `latestPriceCheck.reason` set to `insufficient_balance`, and Relay keeps checking until the funds are back or the order closes.
+    - **Relay chooses when a permit at trigger pulls.** It pulls when the order is about to fill, and the exact moment can change.
+    - **An order funded at create, or one that allows partial fills, has its own deposit address.** The funds wait there until a fill uses them or Relay returns them to `refundTo`. The funds leave the address only for a fill or as a return. A fill on a limit order, or on the limit side of an OCO order, is at the limit price or better. A fill on a stop order, or on the stop side of an OCO order, gets at least the minimum output of the quote that started it.
+    - **With partial fills and a permit at trigger, Relay pulls the full `amount` at the first trigger,** into the order's deposit address. This can be before the first fill. Each fill then uses part of the funds.
+    - **Send exactly `amount` in a transfer.** Relay returns funds that arrive after the order closes, and any other currency sent to the address.
     - **Relay pays the network fee of a return.** A refund is different: it sends back the funds of a fill that didn't go through, and it pays its own gas. So `refundedAmount` is net of that gas.
 
     ### Partial fills
@@ -321,7 +329,7 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
 
     A take profit is a limit order: a limit sell above the market price, or a limit buy below it.
 
-    An **OCO order** (`type: "oco"`) has a limit side and a stop side on one `amount` and one `funding`. It has both a `targetPrice` and a `stopPrice`. On a sell, `targetPrice` is above the market price and `stopPrice` is below it, which gives a take profit with a stop loss.
+    An **OCO order** (`type: "oco"`) has a limit side and a stop side on one `amount` and one funding. It has both a `targetPrice` and a `stopPrice`. On a sell, `targetPrice` is above the market price and `stopPrice` is below it, which gives a take profit with a stop loss.
 
     On an OCO buy, `targetPrice` is below the market price and `stopPrice` is above it. The side that the price reaches first fills the order, and the other side ends.
   </Step>
@@ -333,9 +341,9 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
       1. Sign `data.sign`.
       2. Post `data.post.body` to `data.post.endpoint` ([Sign an order](/limit-orders/sign-order)). Put the signature in the `signature` query parameter.
       3. Read the order in the response. It is now `open`.
-    - **`deposit`** (`transaction`), with `push_at_create`: the user's transfer to the order's deposit address. Its `depositAddress` object gives the `address`, as on a [deposit address quote](/features/deposit-addresses). Send `amount` of the currency spent on `originChainId`. When the funds arrive, the order becomes `open`.
+    - **`deposit`** (`transaction`), with a transfer: the user's transfer to the order's deposit address. Its `depositAddress` object gives the `address`, as on a [deposit address quote](/features/deposit-addresses). Send `amount` of the currency spent on `originChainId`. When the funds arrive, the order becomes `open`.
 
-    The SDK runs the steps for you. Pass the order and a wallet to `executeOrder`. To create and fund the order in one call, pass `wallet` to `createOrder`. The examples below use the default funding, `pull_near_fill`.
+    The SDK runs the steps for you. Pass the order and a wallet to `executeOrder`. To create and fund the order in one call, pass `wallet` to `createOrder`. The examples below use the default funding: a permit at trigger.
 
     <CodeGroup>
     ```typescript SDK expandable
@@ -514,7 +522,8 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
           "id": "order_id_3f9a1c52-7d0e-4b8a-9a61-2f4e8c1d7b90",
           "status": "open",
           "outcome": null,
-          "funding": "push_at_create",
+          "fundingMethod": "transfer",
+          "fundingTime": "create",
           "updatedAt": "2026-11-15T14:21:00.000Z"
         },
         "entries": [
@@ -570,7 +579,7 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
 
     `latestPriceCheck` is `null` until the first check. `closestPriceCheck` is `null` until a check has an all-in price. On a limit sell, `closestPriceCheck` is the check with the highest all-in price so far. On a limit buy, it is the check with the lowest. On a stop order, the direction is the opposite: the lowest on a stop sell, and the highest on a stop buy. After a check reaches `targetPrice` or `stopPrice`, it is the check furthest past it.
 
-    An order short of balance or allowance doesn't start a fill. It stays `open`, and it fills after the user fixes the problem, if the price is still met before `expiresAt`. These two reasons apply only while the funds are in the wallet.
+    An order short of balance or allowance doesn't fill. It waits, and it fills after the user fixes the problem, if the price is still met before `expiresAt`. These two reasons apply only while the funds are in the wallet.
 
     ### Outcomes
 
@@ -597,7 +606,7 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
     <Info>
     **When a fill doesn't go through.** Relay keeps the funds and retries the fill. If the fill keeps failing, Relay refunds the funds to `refundTo`, which can happen before `expiresAt`.
 
-    If the balance or the Permit2 allowance is too low when Relay is about to pull, the order stays `open` and Relay keeps checking. For example, the user spent the funds or revoked the approval. If a refund or return fails, Relay adds a `failed` history entry. If Relay has no other way to refund or return the funds, the order moves to `requires_action` with `manual_recovery`.
+    If the balance or the Permit2 allowance is too low when Relay is about to pull, the order waits, and Relay keeps checking. For example, the user spent the funds or revoked the approval. If a pull or a fill attempt fails, or a fill's price impact is above `maxPriceImpact`, the order stays `processing`, and Relay checks again. If a refund or return fails, Relay adds a `failed` history entry. If Relay has no other way to refund or return the funds, the order moves to `requires_action` with `manual_recovery`.
     </Info>
 
     ### Cancel an order
@@ -636,8 +645,8 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
 
     Which orders can be cancelled:
 
-    - **`pending` orders, and `open` orders funded with a permit,** close immediately.
-    - **An `open` order with a transfer in its deposit address** closes as `cancelled`. Relay returns the transfer to `refundTo`, and `returnedAmount` shows it.
+    - **`pending` orders, and `open` orders whose funds are still in the wallet,** close immediately.
+    - **An `open` order with funds in its deposit address** closes as `cancelled`. Relay returns the funds to `refundTo`, and `returnedAmount` shows them.
     - **A `processing` order with no fill in progress** stops. Relay refunds a fill that didn't go through. Relay returns the funds that no fill used from the order's deposit address. The order stays `processing` until these land, then closes as `cancelled`. `refundedAmount` and `returnedAmount` show the amounts.
     - **During a fill,** a cancel never stops the fill. If some funds aren't in a fill yet, Relay accepts the cancel, and the response has a warning. The fill runs to its end, no new fill starts, and Relay returns the other funds. If all of the funds are in the fill, the cancel returns `409 ORDER_NOT_CANCELLABLE`.
     - **Other orders return `409 ORDER_NOT_CANCELLABLE`:** an order whose funds Relay is pulling, an order in `requires_action`, an order past `expiresAt`, and an order that filled or expired.
@@ -652,11 +661,11 @@ An order lives for 15 minutes to 30 days, as `expiresAt` sets. You can't change 
     - **Charge app fees.** Add `appFees: [{ "recipient": "...", "fee": "50" }]`, in bps, as on a quote. See [App Fees](/features/app-fees). App fees are part of the all-in price the order must meet.
     - **Sponsor fees.** `subsidizeFees`, `sponsoredFeeComponents`, `maxSubsidizationAmount`, and `subsidizationBps` work as on a quote and draw on your app balance. See [Fee Sponsorship](/features/fee-sponsorship).
     - **Trade on one chain or across chains.** This guide delivers on Robinhood Chain because `settlementChainId` differs from `targetChainId`. Use the same chain for both to place a same-chain order. The steps always run on the chain of the currency spent, `originChainId`.
-    - **Warn about balance and approvals.** With `pull_at_fill` or `pull_near_fill`, Relay checks the balance at create but doesn't reserve it. If the user moves the funds or revokes the Permit2 approval, the order stays `open`. Its `latestPriceCheck.reason` is `insufficient_balance` or `insufficient_allowance`. Show that reason so the user can fix it before `expiresAt`.
+    - **Warn about balance and approvals.** With a permit at trigger, Relay checks the balance at create but doesn't reserve it. If the user moves the funds or revokes the Permit2 approval, the order waits. Its `latestPriceCheck.reason` is `insufficient_balance` or `insufficient_allowance`. Show that reason so the user can fix it before `expiresAt`.
     - **Keep orders private.** An open order's `targetPrice`, `amount`, and `user` tell others when the fill comes and how large it is. Others can then sandwich a leaked order when it fills.
       - Read orders from your backend, and show each user only their own orders.
       - Don't show orders in public endpoints, pages, analytics, or logs.
       - Keep your API keys on your server, so nobody else can list your app's orders.
-    - **Know what shows onchain.** The balance of a deposit address is public, so an order with a deposit address shows its unfilled amount. An order with `pull_at_fill` and no partial fills shows nothing onchain before its fill.
+    - **Know what shows onchain.** The balance of a deposit address is public, so an order with a deposit address shows its unfilled amount. An order with a permit at trigger and no partial fills shows nothing onchain before its fill.
   </Step>
 </Steps>

@@ -5,7 +5,7 @@ openapi: post /orders/{orderId}/signature
 hidden: true
 ---
 
-This call sends no transaction. Relay keeps the permit and pulls the funds with it at the time that `funding` sets:
+This call sends no transaction. Relay keeps the permit and pulls the funds with it at the time that `fundingTime` sets:
 
-- `pull_near_fill` (the default): when the price is close to the limit price.
-- `pull_at_fill`: at the fill.
+- `trigger` (the default): when the order is about to fill.
+- `create`: right after the signature.
