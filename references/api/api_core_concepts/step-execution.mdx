@@ -355,7 +355,7 @@ Sign authorization for specific operations. This step is used in two scenarios:
 2. **Hyperliquid Deposits**: Signs a nonce-mapping signature for v2 Hyperliquid deposits.
 3. **Claiming App Fees**: Signs an EIP-191 message to verify wallet ownership before claiming accrued app fees.
 
-The [app fee claim API](/references/api/claim-app-fees) still returns its signature in a step's `items` array and posts it to `/execute/permits`:
+The [app fee claim API](/references/api/claim-app-fees) returns its signature in a step's `items` array and posts it to [`/execute/permits/v2`](/references/api/execute-permits-v2):
 
 ```json expandable App Fee Claim Example
 {
@@ -372,7 +372,7 @@ The [app fee claim API](/references/api/claim-app-fees) still returns its signat
           "message": "0xa344c6123e3da9fc3f9c81edeab0b2eb39f2ea80ba54a6e0ad00123dc180619c"
         },
         "post": {
-          "endpoint": "/execute/permits",
+          "endpoint": "/execute/permits/v2",
           "method": "POST",
           "body": {
             "kind": "claim",

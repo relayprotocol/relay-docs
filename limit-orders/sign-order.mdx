@@ -1,8 +1,12 @@
 ---
 title: "Sign an Order"
 description: "Submit the user's Permit2 signature to open a pending limit order."
-openapi: post /orders/{orderId}/signature
+openapi: "/limit-orders/orders-openapi.json POST /orders/{orderId}/signature"
+playground: "simple"
 hidden: true
 ---
 
-No transaction is sent: Relay keeps the permit and uses it only when the price meets the limit.
+This call sends no transaction. The Relay platform stores the permit and submits it at the time that **`fundingTime`** sets. The Permit2 contract then moves the funds from the user's wallet:
+
+- `trigger` (the default): when the order is about to fill.
+- `create`: right after the signature.

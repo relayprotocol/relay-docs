@@ -1,0 +1,3940 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Relay limit orders API",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.relay.link",
+      "description": "Mainnet API"
+    },
+    {
+      "url": "https://api.testnets.relay.link",
+      "description": "Testnet API"
+    }
+  ],
+  "paths": {
+    "/orders": {
+      "post": {
+        "operationId": "createOrder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "user",
+                  "side",
+                  "originCurrency",
+                  "originChainId",
+                  "destinationCurrency",
+                  "destinationChainId",
+                  "amount",
+                  "expiresAt"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "limit",
+                      "stop",
+                      "oco"
+                    ],
+                    "description": "`limit` fills at the limit price or better. `stop` buys or sells at the market price when the price reaches `stopPrice`. `oco` has a limit side and a stop side on one amount; at launch, a take profit with a stop loss on a sell."
+                  },
+                  "user": {
+                    "type": "string",
+                    "description": "Funds the order on the origin chain and signs it"
+                  },
+                  "recipient": {
+                    "type": "string",
+                    "description": "Receives the output; defaults to user"
+                  },
+                  "refundTo": {
+                    "type": "string",
+                    "description": "Receives refunds and reversals on the origin chain; defaults to user. Can't change after create"
+                  },
+                  "side": {
+                    "type": "string",
+                    "enum": [
+                      "buy",
+                      "sell"
+                    ],
+                    "description": "`sell` gives the target for a stablecoin; `buy` gives a stablecoin for the target"
+                  },
+                  "originCurrency": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "What the user gives. On a sell, the target; on a buy, an accepted stablecoin. Must differ from destinationCurrency"
+                  },
+                  "originChainId": {
+                    "type": "number",
+                    "description": "Chain of originCurrency, where every step runs"
+                  },
+                  "destinationCurrency": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "What the recipient gets. On a sell, an accepted stablecoin; on a buy, the target"
+                  },
+                  "destinationChainId": {
+                    "type": "number",
+                    "description": "Chain of destinationCurrency"
+                  },
+                  "limitPrice": {
+                    "type": "string",
+                    "pattern": "^(?=.*[1-9])[0-9]+(\\.[0-9]{1,18})?$",
+                    "description": "Price of 1 unit of the target in the stablecoin, all-in. Sell: minimum net proceeds per unit. Buy: maximum total cost per unit. Required on `limit` and `oco` orders"
+                  },
+                  "stopPrice": {
+                    "type": "string",
+                    "description": "Price of 1 unit of the target in the stablecoin, all-in, at which a stop order starts. Required on `stop` and `oco` orders."
+                  },
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^[0-9]+$",
+                    "description": "Base units of originCurrency"
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "RFC 3339 time at which the order expires; at least 15 minutes and at most 30 days from now"
+                  },
+                  "fundingMethod": {
+                    "type": "string",
+                    "enum": [
+                      "permit",
+                      "transfer"
+                    ],
+                    "default": "permit",
+                    "description": "`permit`: the Relay platform submits the user's Permit2 permit, and the Permit2 contract moves the funds from the user's wallet. `transfer`: the user sends the funds to the order's deposit address. The field names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch."
+                  },
+                  "fundingTime": {
+                    "type": "string",
+                    "enum": [
+                      "trigger",
+                      "create"
+                    ],
+                    "description": "`trigger`: the Relay platform submits the permit when the order is about to fill. `create`: the funds move right after the user signs or sends them. Defaults to `trigger` with a permit and `create` with a transfer. A transfer can't use `trigger`. The field names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch."
+                  },
+                  "allowPartialFills": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Lets the order fill in several fills. Available for some currencies only."
+                  },
+                  "maxPriceImpact": {
+                    "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and the Relay platform checks again."
+                  },
+                  "appFees": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "recipient",
+                        "fee"
+                      ],
+                      "properties": {
+                        "recipient": {
+                          "type": "string"
+                        },
+                        "fee": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "subsidizeFees": {
+                    "type": "boolean"
+                  },
+                  "sponsoredFeeComponents": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "execution",
+                        "swap",
+                        "relay",
+                        "app",
+                        "rent"
+                      ]
+                    },
+                    "description": "Requires subsidizeFees; defaults to all but rent"
+                  },
+                  "maxSubsidizationAmount": {
+                    "type": "string",
+                    "pattern": "^[0-9]+$"
+                  },
+                  "subsidizationBps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000
+                  },
+                  "clientOrderId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "description": "The integrator's own id for the order; an integrator can use each id once"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "x-api-key",
+            "required": true,
+            "description": "API key for authentication."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "description": "Makes a retried create safe: the same key and body return the first order, the same key with another body is rejected. Scoped to the integrator"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "order"
+                  ],
+                  "properties": {
+                    "order": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "clientOrderId": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "The id the integrator gave the order at create; null when it gave none"
+                        },
+                        "orderHash": {
+                          "type": "string",
+                          "description": "EIP-712 hash of the order the user signs"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "limit",
+                            "stop",
+                            "oco"
+                          ],
+                          "description": "`limit` fills at the limit price or better. `stop` buys or sells at the market price when the price reaches `stopPrice`. `oco` has a limit side and a stop side on one amount; at launch, a take profit with a stop loss on a sell."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pending",
+                            "open",
+                            "processing",
+                            "requires_action",
+                            "closed"
+                          ],
+                          "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from the Relay platform's first attempt to fill the order until it closes. `requires_action` when it can't close until Relay acts. `closed` when it ended."
+                        },
+                        "outcome": {
+                          "type": "string",
+                          "enum": [
+                            "filled",
+                            "cancelled",
+                            "expired"
+                          ],
+                          "nullable": true,
+                          "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `refundedAmount`, `reversedAmount`, and `withdrawnAmount` show the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
+                        },
+                        "cancellationReason": {
+                          "type": "string",
+                          "enum": [
+                            "requested",
+                            "access_revoked"
+                          ],
+                          "nullable": true,
+                          "description": "Who cancelled the order: `requested` by its owner, `access_revoked` when its app lost access to limit orders; null unless the outcome is `cancelled`"
+                        },
+                        "requiredAction": {
+                          "type": "string",
+                          "enum": [
+                            "compliance_review",
+                            "manual_recovery"
+                          ],
+                          "nullable": true,
+                          "description": "What Relay has to do before the order can close: `compliance_review` of a wallet check that stopped the order, or `manual_recovery` of funds it couldn't send back automatically; null unless the status is `requires_action`"
+                        },
+                        "user": {
+                          "type": "string"
+                        },
+                        "recipient": {
+                          "type": "string"
+                        },
+                        "refundTo": {
+                          "type": "string"
+                        },
+                        "side": {
+                          "type": "string",
+                          "enum": [
+                            "buy",
+                            "sell"
+                          ]
+                        },
+                        "limitPrice": {
+                          "type": "string"
+                        },
+                        "stopPrice": {
+                          "type": "string",
+                          "description": "Price of 1 unit of the target in the stablecoin, all-in, at which a stop order starts. Required on `stop` and `oco` orders.",
+                          "nullable": true
+                        },
+                        "originChainId": {
+                          "type": "number"
+                        },
+                        "originCurrency": {
+                          "type": "string",
+                          "description": "What the user gives: the target on a sell, an accepted stablecoin on a buy"
+                        },
+                        "destinationChainId": {
+                          "type": "number"
+                        },
+                        "destinationCurrency": {
+                          "type": "string",
+                          "description": "What the recipient gets: an accepted stablecoin on a sell, the target on a buy"
+                        },
+                        "amount": {
+                          "type": "string"
+                        },
+                        "fundingMethod": {
+                          "type": "string",
+                          "enum": [
+                            "permit",
+                            "transfer"
+                          ],
+                          "description": "How the order is funded. The field names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch."
+                        },
+                        "fundingTime": {
+                          "type": "string",
+                          "enum": [
+                            "trigger",
+                            "create"
+                          ],
+                          "description": "When the order is funded. The field names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch."
+                        },
+                        "allowPartialFills": {
+                          "type": "boolean"
+                        },
+                        "maxPriceImpact": {
+                          "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and the Relay platform checks again."
+                        },
+                        "appFees": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "recipient": {
+                                "type": "string"
+                              },
+                              "fee": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "subsidizeFees": {
+                          "type": "boolean"
+                        },
+                        "sponsoredFeeComponents": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "execution",
+                              "swap",
+                              "relay",
+                              "app",
+                              "rent"
+                            ]
+                          }
+                        },
+                        "maxSubsidizationAmount": {
+                          "type": "string"
+                        },
+                        "subsidizationBps": {
+                          "type": "number"
+                        },
+                        "fees": {
+                          "type": "object",
+                          "properties": {
+                            "gas": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "chainId": {
+                                      "type": "number"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "symbol": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "decimals": {
+                                      "type": "number"
+                                    },
+                                    "metadata": {
+                                      "type": "object",
+                                      "properties": {
+                                        "logoURI": {
+                                          "type": "string"
+                                        },
+                                        "verified": {
+                                          "type": "boolean"
+                                        },
+                                        "isNative": {
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "amount": {
+                                  "type": "string"
+                                },
+                                "amountFormatted": {
+                                  "type": "string"
+                                },
+                                "amountUsd": {
+                                  "type": "string"
+                                },
+                                "minimumAmount": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "relayer": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "chainId": {
+                                      "type": "number"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "symbol": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "decimals": {
+                                      "type": "number"
+                                    },
+                                    "metadata": {
+                                      "type": "object",
+                                      "properties": {
+                                        "logoURI": {
+                                          "type": "string"
+                                        },
+                                        "verified": {
+                                          "type": "boolean"
+                                        },
+                                        "isNative": {
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "amount": {
+                                  "type": "string"
+                                },
+                                "amountFormatted": {
+                                  "type": "string"
+                                },
+                                "amountUsd": {
+                                  "type": "string"
+                                },
+                                "minimumAmount": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "relayerGas": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "chainId": {
+                                      "type": "number"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "symbol": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "decimals": {
+                                      "type": "number"
+                                    },
+                                    "metadata": {
+                                      "type": "object",
+                                      "properties": {
+                                        "logoURI": {
+                                          "type": "string"
+                                        },
+                                        "verified": {
+                                          "type": "boolean"
+                                        },
+                                        "isNative": {
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "amount": {
+                                  "type": "string"
+                                },
+                                "amountFormatted": {
+                                  "type": "string"
+                                },
+                                "amountUsd": {
+                                  "type": "string"
+                                },
+                                "minimumAmount": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "relayerService": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "chainId": {
+                                      "type": "number"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "symbol": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "decimals": {
+                                      "type": "number"
+                                    },
+                                    "metadata": {
+                                      "type": "object",
+                                      "properties": {
+                                        "logoURI": {
+                                          "type": "string"
+                                        },
+                                        "verified": {
+                                          "type": "boolean"
+                                        },
+                                        "isNative": {
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "amount": {
+                                  "type": "string"
+                                },
+                                "amountFormatted": {
+                                  "type": "string"
+                                },
+                                "amountUsd": {
+                                  "type": "string"
+                                },
+                                "minimumAmount": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "app": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "chainId": {
+                                      "type": "number"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "symbol": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "decimals": {
+                                      "type": "number"
+                                    },
+                                    "metadata": {
+                                      "type": "object",
+                                      "properties": {
+                                        "logoURI": {
+                                          "type": "string"
+                                        },
+                                        "verified": {
+                                          "type": "boolean"
+                                        },
+                                        "isNative": {
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "amount": {
+                                  "type": "string"
+                                },
+                                "amountFormatted": {
+                                  "type": "string"
+                                },
+                                "amountUsd": {
+                                  "type": "string"
+                                },
+                                "minimumAmount": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "subsidized": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "chainId": {
+                                      "type": "number"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "symbol": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "decimals": {
+                                      "type": "number"
+                                    },
+                                    "metadata": {
+                                      "type": "object",
+                                      "properties": {
+                                        "logoURI": {
+                                          "type": "string"
+                                        },
+                                        "verified": {
+                                          "type": "boolean"
+                                        },
+                                        "isNative": {
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "amount": {
+                                  "type": "string"
+                                },
+                                "amountFormatted": {
+                                  "type": "string"
+                                },
+                                "amountUsd": {
+                                  "type": "string"
+                                },
+                                "minimumAmount": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        },
+                        "updatedAt": {
+                          "type": "string"
+                        },
+                        "expiresAt": {
+                          "type": "string"
+                        },
+                        "closedAt": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "requestIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The requests that moved the order's funds"
+                        },
+                        "fundedAmount": {
+                          "type": "string",
+                          "description": "Base units of the origin currency that left the user's wallet for the order, by a pull or a transfer"
+                        },
+                        "filledAmount": {
+                          "type": "string",
+                          "description": "Base units of the destination currency delivered to the recipient"
+                        },
+                        "refundedAmount": {
+                          "type": "string",
+                          "description": "Base units of a fill that didn't go through, which the Relay Depository Contract refunded to refundTo, net of the refund's gas. In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
+                        },
+                        "reversedAmount": {
+                          "type": "string",
+                          "description": "Base units of the origin currency that no fill used, returned from the order's deposit address to refundTo (a reversal)"
+                        },
+                        "withdrawnAmount": {
+                          "type": "string",
+                          "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after Relay Protocol credited the funds there. In the currency that the Relay Depository Contract held for the order"
+                        },
+                        "returnedAmount": {
+                          "description": "USD total of everything that went back to the user: refundedAmount, reversedAmount, and withdrawnAmount"
+                        },
+                        "steps": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "enum": [
+                                  "approve",
+                                  "authorize",
+                                  "deposit",
+                                  "cancel",
+                                  "withdraw"
+                                ]
+                              },
+                              "action": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "transaction",
+                                  "signature"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "incomplete",
+                                  "complete"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "additionalProperties": true
+                              },
+                              "check": {
+                                "type": "object",
+                                "properties": {
+                                  "endpoint": {
+                                    "type": "string"
+                                  },
+                                  "method": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "depositAddress": {
+                                "type": "object",
+                                "nullable": true,
+                                "description": "Only on the `deposit` step: the order's deposit address, as on a deposit address quote",
+                                "properties": {
+                                  "address": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "description": "What the owner still has to sign or send for the order, in order; empty when nothing is asked of the owner"
+                        },
+                        "latestPriceCheck": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "marketPrice": {
+                              "type": "string",
+                              "nullable": true,
+                              "description": "USD per whole unit of the target currency before the relayer and app fees; null when the order could not be quoted or a fee has no USD amount"
+                            },
+                            "allInPrice": {
+                              "type": "string",
+                              "nullable": true,
+                              "description": "USD per whole unit of the target currency after all fees, which is what `limitPrice` is compared with; null when the order could not be quoted"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "price_not_reached",
+                                "no_route",
+                                "insufficient_balance",
+                                "insufficient_allowance"
+                              ],
+                              "nullable": true,
+                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                            },
+                            "checkedAt": {
+                              "type": "string"
+                            }
+                          },
+                          "description": "The latest check of the order's price; null until the order is checked for the first time"
+                        },
+                        "closestPriceCheck": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "marketPrice": {
+                              "type": "string",
+                              "nullable": true,
+                              "description": "USD per whole unit of the target currency before the relayer and app fees; null when the order could not be quoted or a fee has no USD amount"
+                            },
+                            "allInPrice": {
+                              "type": "string",
+                              "nullable": true,
+                              "description": "USD per whole unit of the target currency after all fees, which is what `limitPrice` is compared with; null when the order could not be quoted"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "price_not_reached",
+                                "no_route",
+                                "insufficient_balance",
+                                "insufficient_allowance"
+                              ],
+                              "nullable": true,
+                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                            },
+                            "checkedAt": {
+                              "type": "string"
+                            }
+                          },
+                          "description": "The check whose all-in price came closest to `limitPrice`, or to `stopPrice` on a stop order: on a limit order, the highest so far for a sell and the lowest for a buy; on a stop order, the opposite. Once a check reached that price, this is the check furthest past it. Null until a check has an all-in price"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string",
+                      "enum": [
+                        "INVALID_REQUEST_PARAMS",
+                        "INVALID_ADDRESS",
+                        "UNSUPPORTED_CURRENCY",
+                        "UNSUPPORTED_ROUTE",
+                        "AMOUNT_TOO_LOW",
+                        "NO_QUOTES",
+                        "INSUFFICIENT_FUNDS",
+                        "MAX_OPEN_ORDERS_REACHED",
+                        "MAX_OPEN_ORDER_PAIRS_REACHED",
+                        "IDEMPOTENCY_KEY_REUSED",
+                        "CLIENT_ORDER_ID_EXISTS",
+                        "UNAUTHORIZED",
+                        "FORBIDDEN",
+                        "UNKNOWN_ERROR"
+                      ],
+                      "description": "`NO_QUOTES` stands for every reason the order could not be quoted that has no code of its own here; the message says which"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string",
+                      "enum": [
+                        "INVALID_REQUEST_PARAMS",
+                        "INVALID_ADDRESS",
+                        "UNSUPPORTED_CURRENCY",
+                        "UNSUPPORTED_ROUTE",
+                        "AMOUNT_TOO_LOW",
+                        "NO_QUOTES",
+                        "INSUFFICIENT_FUNDS",
+                        "MAX_OPEN_ORDERS_REACHED",
+                        "MAX_OPEN_ORDER_PAIRS_REACHED",
+                        "IDEMPOTENCY_KEY_REUSED",
+                        "CLIENT_ORDER_ID_EXISTS",
+                        "UNAUTHORIZED",
+                        "FORBIDDEN",
+                        "UNKNOWN_ERROR"
+                      ],
+                      "description": "`NO_QUOTES` stands for every reason the order could not be quoted that has no code of its own here; the message says which"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string",
+                      "enum": [
+                        "INVALID_REQUEST_PARAMS",
+                        "INVALID_ADDRESS",
+                        "UNSUPPORTED_CURRENCY",
+                        "UNSUPPORTED_ROUTE",
+                        "AMOUNT_TOO_LOW",
+                        "NO_QUOTES",
+                        "INSUFFICIENT_FUNDS",
+                        "MAX_OPEN_ORDERS_REACHED",
+                        "MAX_OPEN_ORDER_PAIRS_REACHED",
+                        "IDEMPOTENCY_KEY_REUSED",
+                        "CLIENT_ORDER_ID_EXISTS",
+                        "UNAUTHORIZED",
+                        "FORBIDDEN",
+                        "UNKNOWN_ERROR"
+                      ],
+                      "description": "`NO_QUOTES` stands for every reason the order could not be quoted that has no code of its own here; the message says which"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string",
+                      "enum": [
+                        "INVALID_REQUEST_PARAMS",
+                        "INVALID_ADDRESS",
+                        "UNSUPPORTED_CURRENCY",
+                        "UNSUPPORTED_ROUTE",
+                        "AMOUNT_TOO_LOW",
+                        "NO_QUOTES",
+                        "INSUFFICIENT_FUNDS",
+                        "MAX_OPEN_ORDERS_REACHED",
+                        "MAX_OPEN_ORDER_PAIRS_REACHED",
+                        "IDEMPOTENCY_KEY_REUSED",
+                        "CLIENT_ORDER_ID_EXISTS",
+                        "UNAUTHORIZED",
+                        "FORBIDDEN",
+                        "UNKNOWN_ERROR"
+                      ],
+                      "description": "`NO_QUOTES` stands for every reason the order could not be quoted that has no code of its own here; the message says which"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string",
+                      "enum": [
+                        "INVALID_REQUEST_PARAMS",
+                        "INVALID_ADDRESS",
+                        "UNSUPPORTED_CURRENCY",
+                        "UNSUPPORTED_ROUTE",
+                        "AMOUNT_TOO_LOW",
+                        "NO_QUOTES",
+                        "INSUFFICIENT_FUNDS",
+                        "MAX_OPEN_ORDERS_REACHED",
+                        "MAX_OPEN_ORDER_PAIRS_REACHED",
+                        "IDEMPOTENCY_KEY_REUSED",
+                        "CLIENT_ORDER_ID_EXISTS",
+                        "UNAUTHORIZED",
+                        "FORBIDDEN",
+                        "UNKNOWN_ERROR"
+                      ],
+                      "description": "`NO_QUOTES` stands for every reason the order could not be quoted that has no code of its own here; the message says which"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listOrders",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "orderId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "appId",
+            "required": false,
+            "description": "Only the orders created by this app of the integrator"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "user",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "description": "Comma-separated order statuses"
+          },
+          {
+            "schema": {
+              "type": "number"
+            },
+            "in": "query",
+            "name": "originChainId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "number"
+            },
+            "in": "query",
+            "name": "destinationChainId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "continuation",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "number"
+            },
+            "in": "query",
+            "name": "startTimestamp",
+            "required": false,
+            "description": "Unix seconds; filters on the sortBy field"
+          },
+          {
+            "schema": {
+              "type": "number"
+            },
+            "in": "query",
+            "name": "endTimestamp",
+            "required": false,
+            "description": "Unix seconds; filters on the sortBy field"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "createdAt",
+                "updatedAt"
+              ],
+              "default": "createdAt"
+            },
+            "in": "query",
+            "name": "sortBy",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
+            },
+            "in": "query",
+            "name": "sortDirection",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "x-api-key",
+            "required": true,
+            "description": "API key for authentication."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "orders"
+                  ],
+                  "properties": {
+                    "orders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "clientOrderId": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "The id the integrator gave the order at create; null when it gave none"
+                          },
+                          "orderHash": {
+                            "type": "string",
+                            "description": "EIP-712 hash of the order the user signs"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "limit",
+                              "stop",
+                              "oco"
+                            ],
+                            "description": "`limit` fills at the limit price or better. `stop` buys or sells at the market price when the price reaches `stopPrice`. `oco` has a limit side and a stop side on one amount; at launch, a take profit with a stop loss on a sell."
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "open",
+                              "processing",
+                              "requires_action",
+                              "closed"
+                            ],
+                            "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from the Relay platform's first attempt to fill the order until it closes. `requires_action` when it can't close until Relay acts. `closed` when it ended."
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "filled",
+                              "cancelled",
+                              "expired"
+                            ],
+                            "nullable": true,
+                            "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `refundedAmount`, `reversedAmount`, and `withdrawnAmount` show the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
+                          },
+                          "cancellationReason": {
+                            "type": "string",
+                            "enum": [
+                              "requested",
+                              "access_revoked"
+                            ],
+                            "nullable": true,
+                            "description": "Who cancelled the order: `requested` by its owner, `access_revoked` when its app lost access to limit orders; null unless the outcome is `cancelled`"
+                          },
+                          "requiredAction": {
+                            "type": "string",
+                            "enum": [
+                              "compliance_review",
+                              "manual_recovery"
+                            ],
+                            "nullable": true,
+                            "description": "What Relay has to do before the order can close: `compliance_review` of a wallet check that stopped the order, or `manual_recovery` of funds it couldn't send back automatically; null unless the status is `requires_action`"
+                          },
+                          "user": {
+                            "type": "string"
+                          },
+                          "recipient": {
+                            "type": "string"
+                          },
+                          "refundTo": {
+                            "type": "string"
+                          },
+                          "side": {
+                            "type": "string",
+                            "enum": [
+                              "buy",
+                              "sell"
+                            ]
+                          },
+                          "limitPrice": {
+                            "type": "string"
+                          },
+                          "stopPrice": {
+                            "type": "string",
+                            "description": "Price of 1 unit of the target in the stablecoin, all-in, at which a stop order starts. Required on `stop` and `oco` orders.",
+                            "nullable": true
+                          },
+                          "originChainId": {
+                            "type": "number"
+                          },
+                          "originCurrency": {
+                            "type": "string",
+                            "description": "What the user gives: the target on a sell, an accepted stablecoin on a buy"
+                          },
+                          "destinationChainId": {
+                            "type": "number"
+                          },
+                          "destinationCurrency": {
+                            "type": "string",
+                            "description": "What the recipient gets: an accepted stablecoin on a sell, the target on a buy"
+                          },
+                          "amount": {
+                            "type": "string"
+                          },
+                          "fundingMethod": {
+                            "type": "string",
+                            "enum": [
+                              "permit",
+                              "transfer"
+                            ],
+                            "description": "How the order is funded. The field names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch."
+                          },
+                          "fundingTime": {
+                            "type": "string",
+                            "enum": [
+                              "trigger",
+                              "create"
+                            ],
+                            "description": "When the order is funded. The field names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch."
+                          },
+                          "allowPartialFills": {
+                            "type": "boolean"
+                          },
+                          "maxPriceImpact": {
+                            "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and the Relay platform checks again."
+                          },
+                          "appFees": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "recipient": {
+                                  "type": "string"
+                                },
+                                "fee": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          },
+                          "subsidizeFees": {
+                            "type": "boolean"
+                          },
+                          "sponsoredFeeComponents": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "execution",
+                                "swap",
+                                "relay",
+                                "app",
+                                "rent"
+                              ]
+                            }
+                          },
+                          "maxSubsidizationAmount": {
+                            "type": "string"
+                          },
+                          "subsidizationBps": {
+                            "type": "number"
+                          },
+                          "fees": {
+                            "type": "object",
+                            "properties": {
+                              "gas": {
+                                "type": "object",
+                                "properties": {
+                                  "currency": {
+                                    "type": "object",
+                                    "properties": {
+                                      "chainId": {
+                                        "type": "number"
+                                      },
+                                      "address": {
+                                        "type": "string"
+                                      },
+                                      "symbol": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "decimals": {
+                                        "type": "number"
+                                      },
+                                      "metadata": {
+                                        "type": "object",
+                                        "properties": {
+                                          "logoURI": {
+                                            "type": "string"
+                                          },
+                                          "verified": {
+                                            "type": "boolean"
+                                          },
+                                          "isNative": {
+                                            "type": "boolean"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "amount": {
+                                    "type": "string"
+                                  },
+                                  "amountFormatted": {
+                                    "type": "string"
+                                  },
+                                  "amountUsd": {
+                                    "type": "string"
+                                  },
+                                  "minimumAmount": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "relayer": {
+                                "type": "object",
+                                "properties": {
+                                  "currency": {
+                                    "type": "object",
+                                    "properties": {
+                                      "chainId": {
+                                        "type": "number"
+                                      },
+                                      "address": {
+                                        "type": "string"
+                                      },
+                                      "symbol": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "decimals": {
+                                        "type": "number"
+                                      },
+                                      "metadata": {
+                                        "type": "object",
+                                        "properties": {
+                                          "logoURI": {
+                                            "type": "string"
+                                          },
+                                          "verified": {
+                                            "type": "boolean"
+                                          },
+                                          "isNative": {
+                                            "type": "boolean"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "amount": {
+                                    "type": "string"
+                                  },
+                                  "amountFormatted": {
+                                    "type": "string"
+                                  },
+                                  "amountUsd": {
+                                    "type": "string"
+                                  },
+                                  "minimumAmount": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "relayerGas": {
+                                "type": "object",
+                                "properties": {
+                                  "currency": {
+                                    "type": "object",
+                                    "properties": {
+                                      "chainId": {
+                                        "type": "number"
+                                      },
+                                      "address": {
+                                        "type": "string"
+                                      },
+                                      "symbol": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "decimals": {
+                                        "type": "number"
+                                      },
+                                      "metadata": {
+                                        "type": "object",
+                                        "properties": {
+                                          "logoURI": {
+                                            "type": "string"
+                                          },
+                                          "verified": {
+                                            "type": "boolean"
+                                          },
+                                          "isNative": {
+                                            "type": "boolean"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "amount": {
+                                    "type": "string"
+                                  },
+                                  "amountFormatted": {
+                                    "type": "string"
+                                  },
+                                  "amountUsd": {
+                                    "type": "string"
+                                  },
+                                  "minimumAmount": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "relayerService": {
+                                "type": "object",
+                                "properties": {
+                                  "currency": {
+                                    "type": "object",
+                                    "properties": {
+                                      "chainId": {
+                                        "type": "number"
+                                      },
+                                      "address": {
+                                        "type": "string"
+                                      },
+                                      "symbol": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "decimals": {
+                                        "type": "number"
+                                      },
+                                      "metadata": {
+                                        "type": "object",
+                                        "properties": {
+                                          "logoURI": {
+                                            "type": "string"
+                                          },
+                                          "verified": {
+                                            "type": "boolean"
+                                          },
+                                          "isNative": {
+                                            "type": "boolean"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "amount": {
+                                    "type": "string"
+                                  },
+                                  "amountFormatted": {
+                                    "type": "string"
+                                  },
+                                  "amountUsd": {
+                                    "type": "string"
+                                  },
+                                  "minimumAmount": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "app": {
+                                "type": "object",
+                                "properties": {
+                                  "currency": {
+                                    "type": "object",
+                                    "properties": {
+                                      "chainId": {
+                                        "type": "number"
+                                      },
+                                      "address": {
+                                        "type": "string"
+                                      },
+                                      "symbol": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "decimals": {
+                                        "type": "number"
+                                      },
+                                      "metadata": {
+                                        "type": "object",
+                                        "properties": {
+                                          "logoURI": {
+                                            "type": "string"
+                                          },
+                                          "verified": {
+                                            "type": "boolean"
+                                          },
+                                          "isNative": {
+                                            "type": "boolean"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "amount": {
+                                    "type": "string"
+                                  },
+                                  "amountFormatted": {
+                                    "type": "string"
+                                  },
+                                  "amountUsd": {
+                                    "type": "string"
+                                  },
+                                  "minimumAmount": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "subsidized": {
+                                "type": "object",
+                                "properties": {
+                                  "currency": {
+                                    "type": "object",
+                                    "properties": {
+                                      "chainId": {
+                                        "type": "number"
+                                      },
+                                      "address": {
+                                        "type": "string"
+                                      },
+                                      "symbol": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "decimals": {
+                                        "type": "number"
+                                      },
+                                      "metadata": {
+                                        "type": "object",
+                                        "properties": {
+                                          "logoURI": {
+                                            "type": "string"
+                                          },
+                                          "verified": {
+                                            "type": "boolean"
+                                          },
+                                          "isNative": {
+                                            "type": "boolean"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "amount": {
+                                    "type": "string"
+                                  },
+                                  "amountFormatted": {
+                                    "type": "string"
+                                  },
+                                  "amountUsd": {
+                                    "type": "string"
+                                  },
+                                  "minimumAmount": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "type": "string"
+                          },
+                          "expiresAt": {
+                            "type": "string"
+                          },
+                          "closedAt": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "requestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "The requests that moved the order's funds"
+                          },
+                          "fundedAmount": {
+                            "type": "string",
+                            "description": "Base units of the origin currency that left the user's wallet for the order, by a pull or a transfer"
+                          },
+                          "filledAmount": {
+                            "type": "string",
+                            "description": "Base units of the destination currency delivered to the recipient"
+                          },
+                          "refundedAmount": {
+                            "type": "string",
+                            "description": "Base units of a fill that didn't go through, which the Relay Depository Contract refunded to refundTo, net of the refund's gas. In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
+                          },
+                          "reversedAmount": {
+                            "type": "string",
+                            "description": "Base units of the origin currency that no fill used, returned from the order's deposit address to refundTo (a reversal)"
+                          },
+                          "withdrawnAmount": {
+                            "type": "string",
+                            "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after Relay Protocol credited the funds there. In the currency that the Relay Depository Contract held for the order"
+                          },
+                          "returnedAmount": {
+                            "description": "USD total of everything that went back to the user: refundedAmount, reversedAmount, and withdrawnAmount"
+                          },
+                          "steps": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "enum": [
+                                    "approve",
+                                    "authorize",
+                                    "deposit",
+                                    "cancel",
+                                    "withdraw"
+                                  ]
+                                },
+                                "action": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "transaction",
+                                    "signature"
+                                  ]
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "incomplete",
+                                    "complete"
+                                  ]
+                                },
+                                "data": {
+                                  "type": "object",
+                                  "additionalProperties": true
+                                },
+                                "check": {
+                                  "type": "object",
+                                  "properties": {
+                                    "endpoint": {
+                                      "type": "string"
+                                    },
+                                    "method": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "depositAddress": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "description": "Only on the `deposit` step: the order's deposit address, as on a deposit address quote",
+                                  "properties": {
+                                    "address": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "description": "What the owner still has to sign or send for the order, in order; empty when nothing is asked of the owner"
+                          },
+                          "latestPriceCheck": {
+                            "type": "object",
+                            "nullable": true,
+                            "properties": {
+                              "marketPrice": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "USD per whole unit of the target currency before the relayer and app fees; null when the order could not be quoted or a fee has no USD amount"
+                              },
+                              "allInPrice": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "USD per whole unit of the target currency after all fees, which is what `limitPrice` is compared with; null when the order could not be quoted"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "enum": [
+                                  "price_not_reached",
+                                  "no_route",
+                                  "insufficient_balance",
+                                  "insufficient_allowance"
+                                ],
+                                "nullable": true,
+                                "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                              },
+                              "checkedAt": {
+                                "type": "string"
+                              }
+                            },
+                            "description": "The latest check of the order's price; null until the order is checked for the first time"
+                          },
+                          "closestPriceCheck": {
+                            "type": "object",
+                            "nullable": true,
+                            "properties": {
+                              "marketPrice": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "USD per whole unit of the target currency before the relayer and app fees; null when the order could not be quoted or a fee has no USD amount"
+                              },
+                              "allInPrice": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "USD per whole unit of the target currency after all fees, which is what `limitPrice` is compared with; null when the order could not be quoted"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "enum": [
+                                  "price_not_reached",
+                                  "no_route",
+                                  "insufficient_balance",
+                                  "insufficient_allowance"
+                                ],
+                                "nullable": true,
+                                "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                              },
+                              "checkedAt": {
+                                "type": "string"
+                              }
+                            },
+                            "description": "The check whose all-in price came closest to `limitPrice`, or to `stopPrice` on a stop order: on a limit order, the highest so far for a sell and the lowest for a buy; on a stop order, the opposite. Once a check reached that price, this is the check furthest past it. Null until a check has an all-in price"
+                          }
+                        }
+                      }
+                    },
+                    "continuation": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "waiting",
+                        "success",
+                        "failure"
+                      ],
+                      "description": "Only with `orderId`, for the `check` of the `authorize` step: `waiting` until the order is signed, `success` once it is, `failure` when it closed unsigned"
+                    },
+                    "txHashes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Only with `orderId`. Always empty: signing an order sends no transaction"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/{orderId}/signature": {
+      "post": {
+        "operationId": "signOrder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "nullable": true,
+                "additionalProperties": false,
+                "properties": {
+                  "signature": {
+                    "type": "string",
+                    "description": "The permit signature, read only when the query carries none. Required when the query has no signature"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "signature",
+            "required": false,
+            "description": "The permit signature, where every step `post` takes it. Required unless the body carries it"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "orderId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "x-api-key",
+            "required": true,
+            "description": "API key for authentication."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "order"
+                  ],
+                  "properties": {
+                    "order": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "clientOrderId": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "The id the integrator gave the order at create; null when it gave none"
+                        },
+                        "orderHash": {
+                          "type": "string",
+                          "description": "EIP-712 hash of the order the user signs"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "limit",
+                            "stop",
+                            "oco"
+                          ],
+                          "description": "`limit` fills at the limit price or better. `stop` buys or sells at the market price when the price reaches `stopPrice`. `oco` has a limit side and a stop side on one amount; at launch, a take profit with a stop loss on a sell."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pending",
+                            "open",
+                            "processing",
+                            "requires_action",
+                            "closed"
+                          ],
+                          "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from the Relay platform's first attempt to fill the order until it closes. `requires_action` when it can't close until Relay acts. `closed` when it ended."
+                        },
+                        "outcome": {
+                          "type": "string",
+                          "enum": [
+                            "filled",
+                            "cancelled",
+                            "expired"
+                          ],
+                          "nullable": true,
+                          "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `refundedAmount`, `reversedAmount`, and `withdrawnAmount` show the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
+                        },
+                        "cancellationReason": {
+                          "type": "string",
+                          "enum": [
+                            "requested",
+                            "access_revoked"
+                          ],
+                          "nullable": true,
+                          "description": "Who cancelled the order: `requested` by its owner, `access_revoked` when its app lost access to limit orders; null unless the outcome is `cancelled`"
+                        },
+                        "requiredAction": {
+                          "type": "string",
+                          "enum": [
+                            "compliance_review",
+                            "manual_recovery"
+                          ],
+                          "nullable": true,
+                          "description": "What Relay has to do before the order can close: `compliance_review` of a wallet check that stopped the order, or `manual_recovery` of funds it couldn't send back automatically; null unless the status is `requires_action`"
+                        },
+                        "user": {
+                          "type": "string"
+                        },
+                        "recipient": {
+                          "type": "string"
+                        },
+                        "refundTo": {
+                          "type": "string"
+                        },
+                        "side": {
+                          "type": "string",
+                          "enum": [
+                            "buy",
+                            "sell"
+                          ]
+                        },
+                        "limitPrice": {
+                          "type": "string"
+                        },
+                        "stopPrice": {
+                          "type": "string",
+                          "description": "Price of 1 unit of the target in the stablecoin, all-in, at which a stop order starts. Required on `stop` and `oco` orders.",
+                          "nullable": true
+                        },
+                        "originChainId": {
+                          "type": "number"
+                        },
+                        "originCurrency": {
+                          "type": "string",
+                          "description": "What the user gives: the target on a sell, an accepted stablecoin on a buy"
+                        },
+                        "destinationChainId": {
+                          "type": "number"
+                        },
+                        "destinationCurrency": {
+                          "type": "string",
+                          "description": "What the recipient gets: an accepted stablecoin on a sell, the target on a buy"
+                        },
+                        "amount": {
+                          "type": "string"
+                        },
+                        "fundingMethod": {
+                          "type": "string",
+                          "enum": [
+                            "permit",
+                            "transfer"
+                          ],
+                          "description": "How the order is funded. The field names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch."
+                        },
+                        "fundingTime": {
+                          "type": "string",
+                          "enum": [
+                            "trigger",
+                            "create"
+                          ],
+                          "description": "When the order is funded. The field names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch."
+                        },
+                        "allowPartialFills": {
+                          "type": "boolean"
+                        },
+                        "maxPriceImpact": {
+                          "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and the Relay platform checks again."
+                        },
+                        "appFees": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "recipient": {
+                                "type": "string"
+                              },
+                              "fee": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "subsidizeFees": {
+                          "type": "boolean"
+                        },
+                        "sponsoredFeeComponents": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "execution",
+                              "swap",
+                              "relay",
+                              "app",
+                              "rent"
+                            ]
+                          }
+                        },
+                        "maxSubsidizationAmount": {
+                          "type": "string"
+                        },
+                        "subsidizationBps": {
+                          "type": "number"
+                        },
+                        "fees": {
+                          "type": "object",
+                          "properties": {
+                            "gas": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "chainId": {
+                                      "type": "number"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "symbol": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "decimals": {
+                                      "type": "number"
+                                    },
+                                    "metadata": {
+                                      "type": "object",
+                                      "properties": {
+                                        "logoURI": {
+                                          "type": "string"
+                                        },
+                                        "verified": {
+                                          "type": "boolean"
+                                        },
+                                        "isNative": {
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "amount": {
+                                  "type": "string"
+                                },
+                                "amountFormatted": {
+                                  "type": "string"
+                                },
+                                "amountUsd": {
+                                  "type": "string"
+                                },
+                                "minimumAmount": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "relayer": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "chainId": {
+                                      "type": "number"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "symbol": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "decimals": {
+                                      "type": "number"
+                                    },
+                                    "metadata": {
+                                      "type": "object",
+                                      "properties": {
+                                        "logoURI": {
+                                          "type": "string"
+                                        },
+                                        "verified": {
+                                          "type": "boolean"
+                                        },
+                                        "isNative": {
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "amount": {
+                                  "type": "string"
+                                },
+                                "amountFormatted": {
+                                  "type": "string"
+                                },
+                                "amountUsd": {
+                                  "type": "string"
+                                },
+                                "minimumAmount": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "relayerGas": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "chainId": {
+                                      "type": "number"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "symbol": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "decimals": {
+                                      "type": "number"
+                                    },
+                                    "metadata": {
+                                      "type": "object",
+                                      "properties": {
+                                        "logoURI": {
+                                          "type": "string"
+                                        },
+                                        "verified": {
+                                          "type": "boolean"
+                                        },
+                                        "isNative": {
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "amount": {
+                                  "type": "string"
+                                },
+                                "amountFormatted": {
+                                  "type": "string"
+                                },
+                                "amountUsd": {
+                                  "type": "string"
+                                },
+                                "minimumAmount": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "relayerService": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "chainId": {
+                                      "type": "number"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "symbol": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "decimals": {
+                                      "type": "number"
+                                    },
+                                    "metadata": {
+                                      "type": "object",
+                                      "properties": {
+                                        "logoURI": {
+                                          "type": "string"
+                                        },
+                                        "verified": {
+                                          "type": "boolean"
+                                        },
+                                        "isNative": {
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "amount": {
+                                  "type": "string"
+                                },
+                                "amountFormatted": {
+                                  "type": "string"
+                                },
+                                "amountUsd": {
+                                  "type": "string"
+                                },
+                                "minimumAmount": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "app": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "chainId": {
+                                      "type": "number"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "symbol": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "decimals": {
+                                      "type": "number"
+                                    },
+                                    "metadata": {
+                                      "type": "object",
+                                      "properties": {
+                                        "logoURI": {
+                                          "type": "string"
+                                        },
+                                        "verified": {
+                                          "type": "boolean"
+                                        },
+                                        "isNative": {
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "amount": {
+                                  "type": "string"
+                                },
+                                "amountFormatted": {
+                                  "type": "string"
+                                },
+                                "amountUsd": {
+                                  "type": "string"
+                                },
+                                "minimumAmount": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "subsidized": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "chainId": {
+                                      "type": "number"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "symbol": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "decimals": {
+                                      "type": "number"
+                                    },
+                                    "metadata": {
+                                      "type": "object",
+                                      "properties": {
+                                        "logoURI": {
+                                          "type": "string"
+                                        },
+                                        "verified": {
+                                          "type": "boolean"
+                                        },
+                                        "isNative": {
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "amount": {
+                                  "type": "string"
+                                },
+                                "amountFormatted": {
+                                  "type": "string"
+                                },
+                                "amountUsd": {
+                                  "type": "string"
+                                },
+                                "minimumAmount": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        },
+                        "updatedAt": {
+                          "type": "string"
+                        },
+                        "expiresAt": {
+                          "type": "string"
+                        },
+                        "closedAt": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "requestIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The requests that moved the order's funds"
+                        },
+                        "fundedAmount": {
+                          "type": "string",
+                          "description": "Base units of the origin currency that left the user's wallet for the order, by a pull or a transfer"
+                        },
+                        "filledAmount": {
+                          "type": "string",
+                          "description": "Base units of the destination currency delivered to the recipient"
+                        },
+                        "refundedAmount": {
+                          "type": "string",
+                          "description": "Base units of a fill that didn't go through, which the Relay Depository Contract refunded to refundTo, net of the refund's gas. In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
+                        },
+                        "reversedAmount": {
+                          "type": "string",
+                          "description": "Base units of the origin currency that no fill used, returned from the order's deposit address to refundTo (a reversal)"
+                        },
+                        "withdrawnAmount": {
+                          "type": "string",
+                          "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after Relay Protocol credited the funds there. In the currency that the Relay Depository Contract held for the order"
+                        },
+                        "returnedAmount": {
+                          "description": "USD total of everything that went back to the user: refundedAmount, reversedAmount, and withdrawnAmount"
+                        },
+                        "steps": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "enum": [
+                                  "approve",
+                                  "authorize",
+                                  "deposit",
+                                  "cancel",
+                                  "withdraw"
+                                ]
+                              },
+                              "action": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "transaction",
+                                  "signature"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "incomplete",
+                                  "complete"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "additionalProperties": true
+                              },
+                              "check": {
+                                "type": "object",
+                                "properties": {
+                                  "endpoint": {
+                                    "type": "string"
+                                  },
+                                  "method": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "depositAddress": {
+                                "type": "object",
+                                "nullable": true,
+                                "description": "Only on the `deposit` step: the order's deposit address, as on a deposit address quote",
+                                "properties": {
+                                  "address": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "description": "What the owner still has to sign or send for the order, in order; empty when nothing is asked of the owner"
+                        },
+                        "latestPriceCheck": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "marketPrice": {
+                              "type": "string",
+                              "nullable": true,
+                              "description": "USD per whole unit of the target currency before the relayer and app fees; null when the order could not be quoted or a fee has no USD amount"
+                            },
+                            "allInPrice": {
+                              "type": "string",
+                              "nullable": true,
+                              "description": "USD per whole unit of the target currency after all fees, which is what `limitPrice` is compared with; null when the order could not be quoted"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "price_not_reached",
+                                "no_route",
+                                "insufficient_balance",
+                                "insufficient_allowance"
+                              ],
+                              "nullable": true,
+                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                            },
+                            "checkedAt": {
+                              "type": "string"
+                            }
+                          },
+                          "description": "The latest check of the order's price; null until the order is checked for the first time"
+                        },
+                        "closestPriceCheck": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "marketPrice": {
+                              "type": "string",
+                              "nullable": true,
+                              "description": "USD per whole unit of the target currency before the relayer and app fees; null when the order could not be quoted or a fee has no USD amount"
+                            },
+                            "allInPrice": {
+                              "type": "string",
+                              "nullable": true,
+                              "description": "USD per whole unit of the target currency after all fees, which is what `limitPrice` is compared with; null when the order could not be quoted"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "price_not_reached",
+                                "no_route",
+                                "insufficient_balance",
+                                "insufficient_allowance"
+                              ],
+                              "nullable": true,
+                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                            },
+                            "checkedAt": {
+                              "type": "string"
+                            }
+                          },
+                          "description": "The check whose all-in price came closest to `limitPrice`, or to `stopPrice` on a stop order: on a limit order, the highest so far for a sell and the lowest for a buy; on a stop order, the opposite. Once a check reached that price, this is the check furthest past it. Null until a check has an all-in price"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/{orderId}/cancel": {
+      "post": {
+        "operationId": "cancelOrder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "nullable": true,
+                "additionalProperties": false,
+                "properties": {
+                  "onchain": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Also return the transaction that invalidates the order's Permit2 nonce"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "orderId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "x-api-key",
+            "required": true,
+            "description": "API key for authentication."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "order"
+                  ],
+                  "properties": {
+                    "order": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "clientOrderId": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "The id the integrator gave the order at create; null when it gave none"
+                        },
+                        "orderHash": {
+                          "type": "string",
+                          "description": "EIP-712 hash of the order the user signs"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "limit",
+                            "stop",
+                            "oco"
+                          ],
+                          "description": "`limit` fills at the limit price or better. `stop` buys or sells at the market price when the price reaches `stopPrice`. `oco` has a limit side and a stop side on one amount; at launch, a take profit with a stop loss on a sell."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pending",
+                            "open",
+                            "processing",
+                            "requires_action",
+                            "closed"
+                          ],
+                          "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from the Relay platform's first attempt to fill the order until it closes. `requires_action` when it can't close until Relay acts. `closed` when it ended."
+                        },
+                        "outcome": {
+                          "type": "string",
+                          "enum": [
+                            "filled",
+                            "cancelled",
+                            "expired"
+                          ],
+                          "nullable": true,
+                          "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `refundedAmount`, `reversedAmount`, and `withdrawnAmount` show the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
+                        },
+                        "cancellationReason": {
+                          "type": "string",
+                          "enum": [
+                            "requested",
+                            "access_revoked"
+                          ],
+                          "nullable": true,
+                          "description": "Who cancelled the order: `requested` by its owner, `access_revoked` when its app lost access to limit orders; null unless the outcome is `cancelled`"
+                        },
+                        "requiredAction": {
+                          "type": "string",
+                          "enum": [
+                            "compliance_review",
+                            "manual_recovery"
+                          ],
+                          "nullable": true,
+                          "description": "What Relay has to do before the order can close: `compliance_review` of a wallet check that stopped the order, or `manual_recovery` of funds it couldn't send back automatically; null unless the status is `requires_action`"
+                        },
+                        "user": {
+                          "type": "string"
+                        },
+                        "recipient": {
+                          "type": "string"
+                        },
+                        "refundTo": {
+                          "type": "string"
+                        },
+                        "side": {
+                          "type": "string",
+                          "enum": [
+                            "buy",
+                            "sell"
+                          ]
+                        },
+                        "limitPrice": {
+                          "type": "string"
+                        },
+                        "stopPrice": {
+                          "type": "string",
+                          "description": "Price of 1 unit of the target in the stablecoin, all-in, at which a stop order starts. Required on `stop` and `oco` orders.",
+                          "nullable": true
+                        },
+                        "originChainId": {
+                          "type": "number"
+                        },
+                        "originCurrency": {
+                          "type": "string",
+                          "description": "What the user gives: the target on a sell, an accepted stablecoin on a buy"
+                        },
+                        "destinationChainId": {
+                          "type": "number"
+                        },
+                        "destinationCurrency": {
+                          "type": "string",
+                          "description": "What the recipient gets: an accepted stablecoin on a sell, the target on a buy"
+                        },
+                        "amount": {
+                          "type": "string"
+                        },
+                        "fundingMethod": {
+                          "type": "string",
+                          "enum": [
+                            "permit",
+                            "transfer"
+                          ],
+                          "description": "How the order is funded. The field names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch."
+                        },
+                        "fundingTime": {
+                          "type": "string",
+                          "enum": [
+                            "trigger",
+                            "create"
+                          ],
+                          "description": "When the order is funded. The field names `fundingMethod` and `fundingTime`, their values, and their defaults can change before launch."
+                        },
+                        "allowPartialFills": {
+                          "type": "boolean"
+                        },
+                        "maxPriceImpact": {
+                          "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and the Relay platform checks again."
+                        },
+                        "appFees": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "recipient": {
+                                "type": "string"
+                              },
+                              "fee": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "subsidizeFees": {
+                          "type": "boolean"
+                        },
+                        "sponsoredFeeComponents": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "execution",
+                              "swap",
+                              "relay",
+                              "app",
+                              "rent"
+                            ]
+                          }
+                        },
+                        "maxSubsidizationAmount": {
+                          "type": "string"
+                        },
+                        "subsidizationBps": {
+                          "type": "number"
+                        },
+                        "fees": {
+                          "type": "object",
+                          "properties": {
+                            "gas": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "chainId": {
+                                      "type": "number"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "symbol": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "decimals": {
+                                      "type": "number"
+                                    },
+                                    "metadata": {
+                                      "type": "object",
+                                      "properties": {
+                                        "logoURI": {
+                                          "type": "string"
+                                        },
+                                        "verified": {
+                                          "type": "boolean"
+                                        },
+                                        "isNative": {
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "amount": {
+                                  "type": "string"
+                                },
+                                "amountFormatted": {
+                                  "type": "string"
+                                },
+                                "amountUsd": {
+                                  "type": "string"
+                                },
+                                "minimumAmount": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "relayer": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "chainId": {
+                                      "type": "number"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "symbol": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "decimals": {
+                                      "type": "number"
+                                    },
+                                    "metadata": {
+                                      "type": "object",
+                                      "properties": {
+                                        "logoURI": {
+                                          "type": "string"
+                                        },
+                                        "verified": {
+                                          "type": "boolean"
+                                        },
+                                        "isNative": {
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "amount": {
+                                  "type": "string"
+                                },
+                                "amountFormatted": {
+                                  "type": "string"
+                                },
+                                "amountUsd": {
+                                  "type": "string"
+                                },
+                                "minimumAmount": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "relayerGas": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "chainId": {
+                                      "type": "number"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "symbol": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "decimals": {
+                                      "type": "number"
+                                    },
+                                    "metadata": {
+                                      "type": "object",
+                                      "properties": {
+                                        "logoURI": {
+                                          "type": "string"
+                                        },
+                                        "verified": {
+                                          "type": "boolean"
+                                        },
+                                        "isNative": {
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "amount": {
+                                  "type": "string"
+                                },
+                                "amountFormatted": {
+                                  "type": "string"
+                                },
+                                "amountUsd": {
+                                  "type": "string"
+                                },
+                                "minimumAmount": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "relayerService": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "chainId": {
+                                      "type": "number"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "symbol": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "decimals": {
+                                      "type": "number"
+                                    },
+                                    "metadata": {
+                                      "type": "object",
+                                      "properties": {
+                                        "logoURI": {
+                                          "type": "string"
+                                        },
+                                        "verified": {
+                                          "type": "boolean"
+                                        },
+                                        "isNative": {
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "amount": {
+                                  "type": "string"
+                                },
+                                "amountFormatted": {
+                                  "type": "string"
+                                },
+                                "amountUsd": {
+                                  "type": "string"
+                                },
+                                "minimumAmount": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "app": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "chainId": {
+                                      "type": "number"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "symbol": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "decimals": {
+                                      "type": "number"
+                                    },
+                                    "metadata": {
+                                      "type": "object",
+                                      "properties": {
+                                        "logoURI": {
+                                          "type": "string"
+                                        },
+                                        "verified": {
+                                          "type": "boolean"
+                                        },
+                                        "isNative": {
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "amount": {
+                                  "type": "string"
+                                },
+                                "amountFormatted": {
+                                  "type": "string"
+                                },
+                                "amountUsd": {
+                                  "type": "string"
+                                },
+                                "minimumAmount": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "subsidized": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "chainId": {
+                                      "type": "number"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "symbol": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "decimals": {
+                                      "type": "number"
+                                    },
+                                    "metadata": {
+                                      "type": "object",
+                                      "properties": {
+                                        "logoURI": {
+                                          "type": "string"
+                                        },
+                                        "verified": {
+                                          "type": "boolean"
+                                        },
+                                        "isNative": {
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "amount": {
+                                  "type": "string"
+                                },
+                                "amountFormatted": {
+                                  "type": "string"
+                                },
+                                "amountUsd": {
+                                  "type": "string"
+                                },
+                                "minimumAmount": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        },
+                        "updatedAt": {
+                          "type": "string"
+                        },
+                        "expiresAt": {
+                          "type": "string"
+                        },
+                        "closedAt": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "requestIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The requests that moved the order's funds"
+                        },
+                        "fundedAmount": {
+                          "type": "string",
+                          "description": "Base units of the origin currency that left the user's wallet for the order, by a pull or a transfer"
+                        },
+                        "filledAmount": {
+                          "type": "string",
+                          "description": "Base units of the destination currency delivered to the recipient"
+                        },
+                        "refundedAmount": {
+                          "type": "string",
+                          "description": "Base units of a fill that didn't go through, which the Relay Depository Contract refunded to refundTo, net of the refund's gas. In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
+                        },
+                        "reversedAmount": {
+                          "type": "string",
+                          "description": "Base units of the origin currency that no fill used, returned from the order's deposit address to refundTo (a reversal)"
+                        },
+                        "withdrawnAmount": {
+                          "type": "string",
+                          "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after Relay Protocol credited the funds there. In the currency that the Relay Depository Contract held for the order"
+                        },
+                        "returnedAmount": {
+                          "description": "USD total of everything that went back to the user: refundedAmount, reversedAmount, and withdrawnAmount"
+                        },
+                        "steps": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "enum": [
+                                  "approve",
+                                  "authorize",
+                                  "deposit",
+                                  "cancel",
+                                  "withdraw"
+                                ]
+                              },
+                              "action": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "transaction",
+                                  "signature"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "incomplete",
+                                  "complete"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "additionalProperties": true
+                              },
+                              "check": {
+                                "type": "object",
+                                "properties": {
+                                  "endpoint": {
+                                    "type": "string"
+                                  },
+                                  "method": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "depositAddress": {
+                                "type": "object",
+                                "nullable": true,
+                                "description": "Only on the `deposit` step: the order's deposit address, as on a deposit address quote",
+                                "properties": {
+                                  "address": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "description": "What the owner still has to sign or send for the order, in order; empty when nothing is asked of the owner"
+                        },
+                        "latestPriceCheck": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "marketPrice": {
+                              "type": "string",
+                              "nullable": true,
+                              "description": "USD per whole unit of the target currency before the relayer and app fees; null when the order could not be quoted or a fee has no USD amount"
+                            },
+                            "allInPrice": {
+                              "type": "string",
+                              "nullable": true,
+                              "description": "USD per whole unit of the target currency after all fees, which is what `limitPrice` is compared with; null when the order could not be quoted"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "price_not_reached",
+                                "no_route",
+                                "insufficient_balance",
+                                "insufficient_allowance"
+                              ],
+                              "nullable": true,
+                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                            },
+                            "checkedAt": {
+                              "type": "string"
+                            }
+                          },
+                          "description": "The latest check of the order's price; null until the order is checked for the first time"
+                        },
+                        "closestPriceCheck": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "marketPrice": {
+                              "type": "string",
+                              "nullable": true,
+                              "description": "USD per whole unit of the target currency before the relayer and app fees; null when the order could not be quoted or a fee has no USD amount"
+                            },
+                            "allInPrice": {
+                              "type": "string",
+                              "nullable": true,
+                              "description": "USD per whole unit of the target currency after all fees, which is what `limitPrice` is compared with; null when the order could not be quoted"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "price_not_reached",
+                                "no_route",
+                                "insufficient_balance",
+                                "insufficient_allowance"
+                              ],
+                              "nullable": true,
+                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                            },
+                            "checkedAt": {
+                              "type": "string"
+                            }
+                          },
+                          "description": "The check whose all-in price came closest to `limitPrice`, or to `stopPrice` on a stop order: on a limit order, the highest so far for a sell and the lowest for a buy; on a stop order, the opposite. Once a check reached that price, this is the check furthest past it. Null until a check has an all-in price"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

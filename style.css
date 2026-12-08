@@ -135,8 +135,7 @@
   }
 
   @media (max-width: 699px) {
-    [class*="intercom-with-namespace"],
-    .intercom-lightweight-app-launcher {
+    .PylonChat-bubbleFrameContainer {
       bottom: 60px !important;
     }
   }

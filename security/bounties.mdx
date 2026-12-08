@@ -1,7 +1,23 @@
 ---
 title: "Bug Bounty Program"
-description: "How Relay classifies and rewards vulnerability reports."
+description: "Status and terms of the Relay bug bounty program."
 ---
+
+The Relay bug bounty program is paused, and we are not accepting new reports at this time.
+
+## Reports already received
+
+We are still reviewing all reports we already received. Each report is assessed under the program terms below that applied when we received it. Reviews are taking longer than usual while the program is paused.
+
+To add evidence, reply to the existing email thread for your report. You do not need to submit it again or open a new ticket.
+
+## Updates
+
+To receive any updates about the future of the bounty program, [sign up here](https://docs.google.com/forms/d/e/1FAIpQLSe41Y8HNrzSdgUMMQgkhKAc00TeHVP4-igdDKkw7jEHk3oyGQ/viewform).
+
+## Program terms
+
+The terms below apply to reports that we received before the pause.
 
 Relay runs a bug bounty program to make responsible disclosure financially rational for security researchers. Rewards scale with how much damage a bug can cause and how feasible it is to exploit in practice. We run monitoring and circuit breakers across the stack, so the likelihood tiers and modifiers reflect real response capacity — not a hypothetical one.
 
@@ -168,30 +184,31 @@ The following are not eligible for a reward:
 
 ## Reward process and requirements
 
-- **Identity and business verification.** Individuals must complete Relay's KYC and background check. Business entities must complete Relay's KYB. No reward is paid until verification is complete.
+- **Identity and business verification.** Individuals must complete Relay's KYC and background check. Business entities must complete Relay's KYB. No reward is paid until verification is complete. We send the verification link with the reward decision. One completed verification covers later rewards paid to the same wallet.
+- **Payout wallet.** Verification covers one payout wallet. Give a wallet address that you control and will continue to use. To receive a later reward at a different wallet, you must complete verification again before we can pay it.
 - **Direct payment.** Relay pays rewards only to the verified individual or business that submitted the report. Third-party payment arrangements are not supported. This requirement also applies to unresolved third-party payment requests for reports submitted before the publication of this update. Payment for those reports must go directly to the verified reporting individual or business.
 - **Verification and tax documents.** We request verification and tax documents, such as a W-8BEN, W-9, or the equivalent for your jurisdiction, separately after reward approval. Do not include them with the initial report.
 - **Program participation.** Relay may suspend or exclude any participant from the bounty program at any time, for any reason, at Relay's discretion. Suspension or exclusion affects future participation only. Reports submitted before suspension or exclusion continue to be assessed under the applicable program terms. Suspension or exclusion alone does not disqualify those reports or cancel approved rewards.
-- **Payment.** Rewards are paid in cryptocurrency.
+- **Payment.** Rewards are paid in USDC on Base.
 
-## Reporting a vulnerability
-
-Submit each vulnerability through the [vulnerability report form](https://relay.portal.usepylon.com/forms/vulnerability-report). Submit one report for each vulnerability. Do not combine several findings in one report.
+## Report requirements
 
 ### What to include
 
-Put all relevant information in your first submission. Include:
+A complete report includes:
 
 - A description of the vulnerability and the affected contract, service, or endpoint.
 - The affected chain, deployment, or version.
 - Step-by-step reproduction instructions.
 - The demonstrated impact and exploit conditions, where applicable.
 - A runnable PoC where the severity requires one. See [PoC requirements](#poc-requirements).
-- Supporting material: transaction hashes, addresses, logs, or screenshots.
+- Supporting material: transaction hashes, addresses, logs, or screenshots. Attach the files. Do not send links to files on external storage, such as Google Drive.
 
 A report without the required material is not complete. Review starts when we receive the complete report.
 
 ### What happens next
+
+Reviews are taking longer than usual while the program is paused.
 
 - We aim to acknowledge reports within 2 business days. An acknowledgment confirms receipt only. It does not confirm validity, severity, reward eligibility, or payment.
 - We aim to send an initial review update within 7 calendar days of receiving a complete report. Full assessment and remediation can take longer.
