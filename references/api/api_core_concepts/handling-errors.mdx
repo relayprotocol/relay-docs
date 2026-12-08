@@ -5,7 +5,7 @@ description: "Interpret and recover from quote errors in your integration"
 
 When calling the `/quote/v3` endpoint, various errors may be returned depending on request conditions, user input, or internal routing logic. This guide outlines the possible error codes, their meanings, and how to handle them.
 
-Every `/quote/v3` error, on every status code, has the same shape: `{ message, errorCode, requestId?, errorData? }`. `errorCode` is always set, and `requestId` is set when the error happened after a request id was assigned. `errorData` only appears on `400` errors caused by a contract revert; see [Contract revert details](#contract-revert-details). `5xx` errors carry a generic `message`, so handle errors by `errorCode`.
+Every `/quote/v3` error, on every status code, has the same shape: `{ message, errorCode, requestId?, errorData? }`. `errorCode` is always set, and `requestId` is set when the error happened after a request id was assigned. `errorData` only appears on `400` errors, and carries either the decoded contract revert for a reverted destination call (see [Contract revert details](#contract-revert-details)) or the pair's approximate maximum quote amount in USD for an `AMOUNT_TOO_HIGH` refusal (see [`AMOUNT_TOO_HIGH` max amount](#amount-too-high-max-amount)). `5xx` errors carry a generic `message`, so handle errors by `errorCode`.
 
 <Tip>Looking for errors that occur after a request is submitted? See [Handling Execution Errors](/references/api/api_core_concepts/execution-errors) for fill and refund failure reasons.</Tip>
 
@@ -15,7 +15,7 @@ These are known validation and routing issues that developers should gracefully 
 
 | Error Code                                    | Description                                                                |
 | --------------------------------------------- | -------------------------------------------------------------------------- |
-| `AMOUNT_TOO_HIGH`                             | The requested quote amount exceeds the maximum configured for the selected token pair. Reduce the amount (or split into smaller quotes) and retry. |
+| `AMOUNT_TOO_HIGH`                             | The requested quote amount exceeds the maximum configured for the selected token pair. The response `message` carries the pair's approximate maximum in USD (for example `"max about $1,686"`); on `/quote/v3` the same figure is also returned as `errorData.maxAmountUsd` when available. Reduce the amount (or split into smaller quotes) and retry. See [`AMOUNT_TOO_HIGH` max amount](#amount-too-high-max-amount). |
 | `AMOUNT_TOO_LOW`                              | The amount provided is below the minimum threshold required for a quote.   |
 | `BLOCKED_WALLET_ADDRESS`                      | An address in the quote (sender, recipient, `refundTo`, `recoveryAddress`, or an app fee recipient) failed [wallet screening](/security/transaction-screening), so no quote is returned. Distinct from the fill-time [`BLOCKED_WALLET`](/references/api/api_core_concepts/execution-errors) failure. |
 | `CHAIN_DISABLED`                              | The origin or destination chain is currently disabled or unsupported.      |
@@ -103,17 +103,19 @@ type QuoteV3Error = {
   message: string;
   errorCode: string;
   requestId?: string;
-  errorData?: {
-    revert: {
-      type: "errorString" | "panic" | "customError" | "unknownCustomError" | "empty";
-      label: string;
-      message: string;
-      selector?: string;
-      name?: string;
-      args?: Record<string, string>;
-      rawArgsHex?: string;
-    };
-  };
+  errorData?:
+    | {
+        revert: {
+          type: "errorString" | "panic" | "customError" | "unknownCustomError" | "empty";
+          label: string;
+          message: string;
+          selector?: string;
+          name?: string;
+          args?: Record<string, string>;
+          rawArgsHex?: string;
+        };
+      }
+    | { maxAmountUsd: string };
 };
 ```
 
@@ -122,6 +124,20 @@ type QuoteV3Error = {
 - **`message`** describes the revert in readable form, such as the `require` message or the meaning of a panic code.
 
 `errorData` is never returned with `401`, `403`, `415`, `429`, or `5xx` errors, for non-EVM destinations, or when the failure was a transient RPC error such as `REQUEST_TIMED_OUT` or `RPC_HTTP_ERROR`. Keep handling errors by `errorCode`, and use `errorData.revert` to show or log why the call reverted.
+
+---
+
+## `AMOUNT_TOO_HIGH` max amount
+
+When a quote is refused because it exceeds the pair's configured maximum, every quote route includes the pair's approximate maximum in the error `message`, rounded down to whole dollars with thousands separators (for example `"max about $1,686"`). On `/quote/v3`, the same figure is also returned as structured `errorData.maxAmountUsd` — a decimal string with exactly two decimals (for example `"1686.03"`), in USD.
+
+`errorData.maxAmountUsd` is only populated on `/quote/v3`. `POST /quote`, `POST /quote/v2`, and `POST /price` continue to return `errorData` as a string (used for contract revert data) and omit it entirely on `AMOUNT_TOO_HIGH`; read the figure from the `message` on those routes.
+
+The value is approximate. Pair configuration and the underlying USD price are each short-cached, and a derived-side cap is compared against an oracle estimate, so the figure can lag a configuration change or price move. When the maximum cannot be priced — no USD price for the token, the lookup fails or is slow, or the cap is worth under $1 — the refusal is still returned with the fixed message (without the `(max about $…)` suffix) and `errorData` is omitted.
+
+<Info>
+Treat `maxAmountUsd` as guidance for how much to reduce the amount by, not a guarantee that a retry at that value will be accepted.
+</Info>
 
 ---
 
@@ -160,6 +176,19 @@ type QuoteV3Error = {
       "selector": "0x08c379a0",
       "name": "Error"
     }
+  }
+}
+```
+
+### Quote Amount Too High
+
+```json
+{
+  "message": "Quote amount exceeds the maximum for this pair (max about $1,686)",
+  "errorCode": "AMOUNT_TOO_HIGH",
+  "requestId": "0x...",
+  "errorData": {
+    "maxAmountUsd": "1686.03"
   }
 }
 ```
