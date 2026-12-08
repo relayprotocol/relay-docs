@@ -7,12 +7,12 @@ Building applications at scale requires integrating with Relay's system at insta
 
 ## Configuring a Webhook
 
-Webhooks are self-serve in the [Relay Dashboard](https://dashboard.relay.link). Each [App](/references/api/api-keys#apps-and-api-keys) can have one webhook endpoint. Relay posts events to this endpoint for requests made with any API key in the App. To configure one:
+Webhooks are self-serve in the [Relay Dashboard](https://dashboard.relay.link). Configure each event separately for your [App](/references/api/api-keys#apps-and-api-keys). Request events cover requests made with any active API key in the App. To configure one:
 
 1. Sign in to the [Relay Dashboard](https://dashboard.relay.link).
 2. Open **Apps** and select the App you want to configure.
-3. Open the **Advanced** tab. In the **Webhooks** section, click **Configure**.
-4. Enable the webhook and enter your **Webhook URL** — an HTTPS endpoint to POST to when the status of a request changes (e.g. `https://my.server/receive-relay-event`).
+3. Open the **Advanced** tab. In the **Webhooks** section, click **Configure** next to **Request status updates** (`request.status.updated`) or **Request failure updates** (`request.failure.updated`). Configure each event you want to receive.
+4. Enable the webhook and enter your **Webhook URL** — an HTTPS endpoint that receives the selected event (e.g. `https://my.server/receive-relay-event`).
 5. Optionally add **Custom Headers** to include on every webhook request (e.g. `Authorization: Bearer 0x123`), then save.
 
 ## Destination restrictions
@@ -52,20 +52,26 @@ Only `success` and `refund` are final. A `failure` can still move back to `pendi
 
 ### Events
 
-Webhook endpoints subscribe to specific events via the `events` array on the endpoint configuration. The following events are available:
+Request webhooks use the following event names:
 
 | **Event** | **Description** |
 | --------- | --------------- |
 | `request.status.updated` | Lifecycle updates for a request — status transitions, transaction hashes, and other request-level changes. |
 | `request.failure.updated` | A persisted failure diagnostic (`failReason`, `refundFailReason`, or `revertReason`) became available, changed, or was cleared for a request. See [Failure updates](#failure-updates). |
 
-Existing endpoints that only subscribe to `request.status.updated` are unaffected. Add `request.failure.updated` to the endpoint's `events` list to start receiving it.
+Existing status-webhook subscriptions do not automatically include `request.failure.updated`. To opt in, open your App’s **Advanced → Webhooks** settings and configure **Request failure updates** using the [setup steps above](#configuring-a-webhook).
+
+You can subscribe to `request.failure.updated` over [WebSocket](/references/api/api_guides/websockets#subscribing-with-filters) with a request ID.
 
 ### Failure updates
 
 `request.failure.updated` notifies you when the recorded reason for a failed or refunded request changes — typically when a reason that was initially unavailable is later attributed to the request. A common example: a cross-chain request fails with `DEPOSITED_AMOUNT_TOO_LOW_TO_FILL`, the initial `request.status.updated` webhook carries `refundFailReason: "N/A"`, the refund check later identifies a VASP recipient and persists `refundFailReason: "REFUND_RECIPIENT_IS_VASP"`, and a `request.failure.updated` event delivers the full current payload with that reason — even though the request's `status` is unchanged.
 
-The envelope and `data` payload match `request.status.updated` exactly; only the top-level `event` name differs. This includes request identity, status, chain IDs, transaction hashes, deposit-address information, `referrer`, `details`, and the failure-diagnostic fields. Payload conventions are preserved — `"N/A"` for an unavailable `failReason`/`refundFailReason` and `null` for an unavailable `revertReason`. Missing values, `null`, and `"N/A"` are treated as equivalent for change detection, so a diagnostic moving from `null` to `"N/A"` does not schedule an event.
+The envelope and `data` payload match `request.status.updated` exactly; only the top-level `event` name differs. This includes request identity, status, chain IDs, transaction hashes, deposit-address information, `referrer`, `details`, and the failure-diagnostic fields.
+
+For `failure`, `fallback`, and `refund`, `failReason` contains the saved reason or `"UNKNOWN"` if none is available; for other statuses it is `"N/A"`. An unavailable `refundFailReason` is `"N/A"`, and an unavailable `revertReason` is `null`.
+
+Missing values, `null`, and `"N/A"` are treated as equivalent for change detection, so a diagnostic moving from `null` to `"N/A"` does not schedule an event.
 
 **When an event is scheduled:**
 
@@ -75,7 +81,7 @@ The envelope and `data` payload match `request.status.updated` exactly; only the
 
 Multiple diagnostic changes written in the same operation schedule a single event. Status-only changes, transaction-hash changes, and free-text `details` changes do not trigger this event — subscribe to `request.status.updated` for those.
 
-<Info>Subscribe to both events for complete coverage: `request.status.updated` for lifecycle updates and `request.failure.updated` for newly available or updated failure diagnostics. An update that changes both the status and a diagnostic can produce both events; deduplication is independent per event type and endpoint. Do not depend on ordering between the two event types.</Info>
+<Info>When failure-update webhooks are enabled for your App, use both events for complete coverage: `request.status.updated` for lifecycle updates and `request.failure.updated` for newly available or updated failure diagnostics. An update that changes both the status and a diagnostic can produce both events; deduplication is independent per event type and endpoint. Do not depend on ordering between the two event types.</Info>
 
 The `request.failure.updated` event does not repeat deposit-address fill or refund callbacks.
 
