@@ -3,6 +3,12 @@ title: "API Changelog"
 description: "Record of breaking changes, deprecations, and notable additions to the Relay API"
 ---
 
+## 2026-12-08 — `refundFailReason` returns `MANUAL_ACTION_REQUIRED` instead of `MANUAL_REFUND_REQUIRED` on v3
+
+**Breaking** — `GET /intents/status/v3`, `GET /requests/v3`, and the `request.status.updated` [webhook](/references/api/api_guides/webhooks) / [websocket](/references/api/api_guides/websockets) event: the `refundFailReason` value previously reported as `MANUAL_REFUND_REQUIRED` is now returned as `MANUAL_ACTION_REQUIRED`. Recovery from this state is often an action the depositor takes (for example, a withdrawal after a `BLOCKED_WALLET` fill failure) rather than a Relay-initiated refund, so the public name now reflects that. Clients that match on `MANUAL_REFUND_REQUIRED` on any of these surfaces must add `MANUAL_ACTION_REQUIRED`. Applies to v3 CSV exports as well. `GET /intents/status`, `GET /intents/status/v2`, and `GET /requests/v2` continue to return `MANUAL_REFUND_REQUIRED` unchanged. See [Handling Execution Errors](/references/api/api_core_concepts/execution-errors).
+
+**Deprecated** — `GET /requests/v3`: the `refundFailReason` query parameter and the `filters` AND/OR key accept `MANUAL_REFUND_REQUIRED` as a deprecated alias of `MANUAL_ACTION_REQUIRED`. Both names filter the same records, so existing filters keep working. Use `MANUAL_ACTION_REQUIRED` for new integrations.
+
 ## 2026-12-02 — App-fee claim authorization posts to `/execute/permits/v2`
 
 **Behavior change** — `POST /app-fees/{wallet}/claim`: the `authorize` step in the response now sets `post.endpoint` to `/execute/permits/v2` instead of `/execute/permits`. Submit the signed authorization to the endpoint returned in the step, as before. The claim request, step structure, and success response (`{ "message": "Success" }`) are unchanged, and `POST /execute/permits` continues to accept `kind: "claim"` for direct API callers. SDK integrators that follow `post.endpoint` are unaffected. See [App Fees — withdrawing your off-chain balance](/features/app-fees#withdraw-your-off-chain-balance).
