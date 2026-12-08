@@ -3,6 +3,10 @@ title: "API Changelog"
 description: "Record of breaking changes, deprecations, and notable additions to the Relay API"
 ---
 
+## 2026-12-08 — `request.failure.updated` event for webhooks and WebSockets
+
+**Added** — Webhooks and WebSockets: a new event, `request.failure.updated`, is now emitted when a persisted failure diagnostic (`failReason`, `refundFailReason`, or `revertReason`) for a request becomes available, changes, or is cleared — including after the request has already entered `failure`. Its envelope and `data` payload match `request.status.updated` exactly; only the top-level `event` name differs. Add it to the `events` list on a webhook endpoint, or subscribe over WebSocket with the same required `id` filter used for `request.status.updated`. Missing values, `null`, and `"N/A"` are treated as equivalent for change detection, and multiple diagnostic changes in a single write produce a single event. Delivery and WebSocket publication are deduplicated independently per event type and endpoint; integrations should not depend on ordering between `request.status.updated` and `request.failure.updated`. The new event does not repeat deposit-address fill or refund callbacks. Existing `request.status.updated` subscriptions are unchanged. See [Webhooks — Failure updates](/references/api/api_guides/webhooks#failure-updates) and [Websockets — Events](/references/api/api_guides/websockets#events).
+
 ## 2026-12-02 — App-fee claim authorization posts to `/execute/permits/v2`
 
 **Behavior change** — `POST /app-fees/{wallet}/claim`: the `authorize` step in the response now sets `post.endpoint` to `/execute/permits/v2` instead of `/execute/permits`. Submit the signed authorization to the endpoint returned in the step, as before. The claim request, step structure, and success response (`{ "message": "Success" }`) are unchanged, and `POST /execute/permits` continues to accept `kind: "claim"` for direct API callers. SDK integrators that follow `post.endpoint` are unaffected. See [App Fees — withdrawing your off-chain balance](/features/app-fees#withdraw-your-off-chain-balance).

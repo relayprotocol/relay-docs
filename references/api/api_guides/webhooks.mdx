@@ -50,6 +50,35 @@ Relay Webhooks specifically stream transaction statuses for both cross and same-
 
 Only `success` and `refund` are final. A `failure` can still move back to `pending` on a retry or on to `refund`, so do not treat it as the last event for a request. See [Get Status](/references/api/get-intents-status-v3) for the full lifecycle.
 
+### Events
+
+Webhook endpoints subscribe to specific events via the `events` array on the endpoint configuration. The following events are available:
+
+| **Event** | **Description** |
+| --------- | --------------- |
+| `request.status.updated` | Lifecycle updates for a request — status transitions, transaction hashes, and other request-level changes. |
+| `request.failure.updated` | A persisted failure diagnostic (`failReason`, `refundFailReason`, or `revertReason`) became available, changed, or was cleared for a request. See [Failure updates](#failure-updates). |
+
+Existing endpoints that only subscribe to `request.status.updated` are unaffected. Add `request.failure.updated` to the endpoint's `events` list to start receiving it.
+
+### Failure updates
+
+`request.failure.updated` notifies you when the recorded reason for a failed or refunded request changes — typically when a reason that was initially unavailable is later attributed to the request. A common example: a cross-chain request fails with `DEPOSITED_AMOUNT_TOO_LOW_TO_FILL`, the initial `request.status.updated` webhook carries `refundFailReason: "N/A"`, the refund check later identifies a VASP recipient and persists `refundFailReason: "REFUND_RECIPIENT_IS_VASP"`, and a `request.failure.updated` event delivers the full current payload with that reason — even though the request's `status` is unchanged.
+
+The envelope and `data` payload match `request.status.updated` exactly; only the top-level `event` name differs. This includes request identity, status, chain IDs, transaction hashes, deposit-address information, `referrer`, `details`, and the failure-diagnostic fields. Payload conventions are preserved — `"N/A"` for an unavailable `failReason`/`refundFailReason` and `null` for an unavailable `revertReason`. Missing values, `null`, and `"N/A"` are treated as equivalent for change detection, so a diagnostic moving from `null` to `"N/A"` does not schedule an event.
+
+**When an event is scheduled:**
+
+- A persisted `failReason`, `refundFailReason`, or `revertReason` becomes available, changes, or is cleared.
+- A status change reveals or hides a saved `failReason` or `revertReason` in the public payload.
+- Pre-deposit failures (for example, expired or failed permits before a processed request exists) also schedule an event when their saved failure diagnostics change or are cleared.
+
+Multiple diagnostic changes written in the same operation schedule a single event. Status-only changes, transaction-hash changes, and free-text `details` changes do not trigger this event — subscribe to `request.status.updated` for those.
+
+<Info>Subscribe to both events for complete coverage: `request.status.updated` for lifecycle updates and `request.failure.updated` for newly available or updated failure diagnostics. An update that changes both the status and a diagnostic can produce both events; deduplication is independent per event type and endpoint. Do not depend on ordering between the two event types.</Info>
+
+The `request.failure.updated` event does not repeat deposit-address fill or refund callbacks.
+
 ### Example Payload
 
 ```json
