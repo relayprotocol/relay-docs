@@ -319,10 +319,11 @@ Follow these rules when submitting XRPL protocol deposits:
 - Do not reuse a `memo` across quotes. Each quote returns a unique order ID (deposit-address quotes omit `memo` and match by address instead).
 
 ```typescript
-// Using Node.js Buffer (or xrpl.js `convertStringToHex(memo)`):
-const memo =
-  "0xac9eb7a692b10be4817916de9bdebf5275aa0dbc600bd44e2c99e5d54d3019df";
-const memoData = Buffer.from(memo, "utf8").toString("hex").toUpperCase();
+// Using Node.js Buffer (or xrpl.js `convertStringToHex(step.data.memo)`):
+const memoData = Buffer.from(step.data.memo, "utf8")
+  .toString("hex")
+  .toUpperCase();
+// For the example memo above ("0xac9eb7...d3019df"), memoData is:
 // "307861633965623761363932623130626534383137393136646539626465626635323735616130646263363030626434346532633939653564353464333031396466"
 
 const payment = {
