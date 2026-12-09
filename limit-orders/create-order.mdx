@@ -1,8 +1,13 @@
 ---
 title: "Create an Order"
 description: "Validate and price a limit order, and get the steps the user signs to open it."
-openapi: post /orders
+openapi: "/limit-orders/orders-openapi.json POST /orders"
+playground: "simple"
 hidden: true
 ---
 
-The order is returned as `pending` with its `approve` (when needed) and `authorize` steps, and opens once the `authorize` step is signed and posted. Nothing happens onchain at create.
+The Relay platform returns the order as `pending`, with the steps that its funding method needs.
+
+A permit needs `approve` (if the user's wallet has no Permit2 approval) and `authorize`. The order opens when you post the signature.
+
+A transfer needs `deposit`, and the order opens when the funds arrive in the deposit address. Nothing happens onchain at create.

@@ -167,6 +167,7 @@
               "references/api/transactions-index",
               "references/api/transactions-single",
               "references/api/deposit-address-reindex",
+              "references/api/update-deposit-address",
               "references/api/get-app-fee-balances",
               "references/api/get-balance-events",
               "references/api/claim-app-fees",
@@ -373,11 +374,6 @@
   "footer": {
     "socials": {
       "twitter": "https://twitter.com/RelayProtocol"
-    }
-  },
-  "integrations": {
-    "intercom": {
-      "appId": "b09ps4q8"
     }
   },
   "contextual": {
