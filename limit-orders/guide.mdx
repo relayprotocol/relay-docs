@@ -526,142 +526,9 @@ An order lives for 15 minutes to 30 days, as **`expiresAt`** sets. You can't cha
     ```
     </CodeGroup>
 
-    Both return `{ orders, continuation }`. **`limit`** takes an integer from 1 to 100 (default 20). Pass **`continuation`** back with the same **`sortBy`** to read the next page; reusing a cursor under a different **`sortBy`** returns `400 INVALID_REQUEST_PARAMS`.
+    Both return `{ orders, continuation }`. **`limit`** takes an integer from 1 to 100 (default 20), and **`continuation`** reads the next page with the same **`sortBy`**. For the full set of filters, grouped **`filters`**, sorting, and query limits, see [List Orders](/limit-orders/list-orders) and the [Limit Orders API Reference](/limit-orders/api-reference).
 
-    Queries with **`orderId`** always return each order's current state (and with a single **`orderId`**, include the `authorize` step's check fields). Other list queries can lag slightly behind writes. For live updates, use the `order.updated` webhook below instead of polls; if you poll, read the order every 5–10 seconds while the user looks at it.
-
-    ### Filter and sort orders
-
-    [`GET /orders`](/limit-orders/list-orders) (and `getOrders` in the SDK) uses the same query syntax as [`GET /requests/v3`](/references/api/get-requests). Combine top-level comma lists, price and time ranges, sorting, and grouped **`filters`** to build order tables, expiry views, and support lookups.
-
-    **Multi-select filters.** Pass a comma-separated list on any filter below to match any of its values (OR); in the SDK, pass **`status`** as an array. Different filters combine with AND. You can pass up to **50 distinct values** per field, counting top-level parameters and **`filters`** together.
-
-    EVM addresses (**`user`**, **`recipient`**, **`originCurrency`**, and **`destinationCurrency`**) match in any letter case; non-EVM addresses match exactly. Unknown values for **`status`**, **`outcome`**, **`type`**, or **`side`** return `400 INVALID_REQUEST_PARAMS`, while an empty value such as `?status=` returns an empty list.
-
-    | Property | Matches |
-    | --- | --- |
-    | **orderId** | The order's `id` (not a protocol order id). Always returns current state. |
-    | **user**, **recipient** | The order's user wallet or recipient address. |
-    | **status** | `pending`, `open`, `processing`, `requires_action`, or `closed`. |
-    | **outcome** | Closed order outcome: `filled`, `cancelled`, or `expired`. |
-    | **type** | Order type (`limit`; `stop` and `oco` when enabled). |
-    | **side** | `buy` or `sell`. |
-    | **originChainId**, **destinationChainId**, **chainId** | Origin chain, destination chain, or either chain (`chainId`). Positive integer chain ids. |
-    | **originCurrency**, **destinationCurrency** | Origin or destination token address. |
-    | **clientOrderId** | Your id from create. Top-level values split on commas and trim spaces; use `filters` to match an id with commas or leading or trailing spaces. |
-    | **requestId** | The order's creation request, or any request in `requestIds`. |
-
-    **`appId`** is a single top-level string (not a comma list and not allowed inside **`filters`**). Passing an id other than your API key's app returns an empty list (`{ orders: [] }`).
-
-    **Price range, time range, and sorting.** Use these top-level parameters to bound and order results:
-
-    - **`limitPriceMin`** and **`limitPriceMax`** filter **`limitPrice`** inclusively (decimal strings in USD per unit of the target). Pair them with **`originCurrency`** or **`destinationCurrency`** and **`side`**, because prices of different target tokens don't compare.
-    - **`sortBy`** sorts by `createdAt` (default, `desc`), `updatedAt` (default `desc`), `expiresAt` (default `asc`, soonest first), or `limitPrice` (default `asc`). Set **`sortDirection`** to `asc` or `desc` to override the default.
-    - **`startTimestamp`** and **`endTimestamp`** (Unix seconds, inclusive) filter **`updatedAt`** when `sortBy=updatedAt`, **`expiresAt`** when `sortBy=expiresAt`, and **`createdAt`** otherwise (including `sortBy=limitPrice`).
-
-    **Grouped filters (`filters`).** Pass a JSON array of filter-group objects in **`filters`** (URL-encoded on HTTP requests) for OR branches, negation, and null checks. Fields within one group combine with AND, groups combine with OR, and the result combines with top-level filters with AND.
-
-    - Each field value is a scalar or an array (OR within that field).
-    - Prefix a key with `not:` to negate it, such as `{"not:status":["closed","requires_action"]}`.
-    - Use `null` alone to match an empty field (`{"clientOrderId":null}`), or `not:<key>: null` to match a set field. You can't mix `null` with other values in an array.
-    - Allowed keys are the 14 multi-select filters in the table above (not ranges, timestamps, or **`appId`**). Caps: at most **20 groups** and **4,096 characters**.
-
-    <CodeGroup>
-    ```typescript SDK expandable
-    import { getClient } from '@relayprotocol/relay-sdk'
-
-    const { getOrders } = getClient().actions
-
-    // Sells from Base or Arbitrum into USDC on Base
-    const sellsIntoUsdc = await getOrders({
-      side: 'sell',
-      originChainId: '8453,42161',
-      destinationCurrency: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913'
-    })
-
-    // Closed orders that filled on Base in either direction
-    const filledOnBase = await getOrders({
-      chainId: '8453',
-      status: ['closed'],
-      outcome: 'filled'
-    })
-
-    // Look up orders by requestId or clientOrderId
-    const byRequest = await getOrders({ requestId: '0xREQUEST_ID_1,0xREQUEST_ID_2' })
-    const byClientId = await getOrders({ clientOrderId: 'my-order-123,my-order-124' })
-
-    // cbBTC sells with a limit between $95,000 and $110,000, lowest limit first
-    const byPrice = await getOrders({
-      side: 'sell',
-      originCurrency: '0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf',
-      limitPriceMin: '95000',
-      limitPriceMax: '110000',
-      sortBy: 'limitPrice'
-    })
-
-    // Up to 100 open orders expiring in a time window, soonest first
-    const expiringSoon = await getOrders({
-      status: ['open'],
-      sortBy: 'expiresAt',
-      startTimestamp: 1796700000,
-      endTimestamp: 1796786400,
-      limit: 100
-    })
-
-    // Grouped OR: (open sells from Base) OR (processing orders into Arbitrum)
-    const groupedOr = await getOrders({
-      filters: JSON.stringify([
-        { status: 'open', side: 'sell', originChainId: 8453 },
-        { status: 'processing', destinationChainId: 42161 }
-      ])
-    })
-
-    // Negation and null check: a user's active orders with a clientOrderId (neither closed nor requires_action)
-    const withClientId = await getOrders({
-      user: 'WALLET_ADDRESS',
-      filters: JSON.stringify([
-        { 'not:clientOrderId': null, 'not:status': ['closed', 'requires_action'] }
-      ])
-    })
-    ```
-
-    ```bash API expandable
-    # Sells from Base or Arbitrum into USDC on Base
-    curl "https://api.relay.link/orders?side=sell&originChainId=8453,42161&destinationCurrency=0x833589fcd6edb6e08f4c7c32d4f71b54bda02913" \
-      -H "x-api-key: YOUR_API_KEY"
-
-    # Closed orders that filled on Base in either direction
-    curl "https://api.relay.link/orders?chainId=8453&status=closed&outcome=filled" \
-      -H "x-api-key: YOUR_API_KEY"
-
-    # Look up orders by requestId or clientOrderId
-    curl "https://api.relay.link/orders?requestId=0xREQUEST_ID_1,0xREQUEST_ID_2" \
-      -H "x-api-key: YOUR_API_KEY"
-    curl "https://api.relay.link/orders?clientOrderId=my-order-123,my-order-124" \
-      -H "x-api-key: YOUR_API_KEY"
-
-    # cbBTC sells with a limit between $95,000 and $110,000, lowest limit first
-    curl "https://api.relay.link/orders?side=sell&originCurrency=0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf&limitPriceMin=95000&limitPriceMax=110000&sortBy=limitPrice" \
-      -H "x-api-key: YOUR_API_KEY"
-
-    # Up to 100 open orders expiring in a time window, soonest first
-    curl "https://api.relay.link/orders?status=open&sortBy=expiresAt&startTimestamp=1796700000&endTimestamp=1796786400&limit=100" \
-      -H "x-api-key: YOUR_API_KEY"
-
-    # Grouped OR: (open sells from Base) OR (processing orders into Arbitrum)
-    curl -G "https://api.relay.link/orders" \
-      -H "x-api-key: YOUR_API_KEY" \
-      --data-urlencode 'filters=[{"status":"open","side":"sell","originChainId":8453},{"status":"processing","destinationChainId":42161}]'
-
-    # Negation and null check: a user's active orders with a clientOrderId (neither closed nor requires_action)
-    curl -G "https://api.relay.link/orders" \
-      -H "x-api-key: YOUR_API_KEY" \
-      --data-urlencode "user=WALLET_ADDRESS" \
-      --data-urlencode 'filters=[{"not:clientOrderId":null,"not:status":["closed","requires_action"]}]'
-    ```
-    </CodeGroup>
-
-    **Query timeouts.** List queries run under a 3-second time budget. If a broad query times out, `GET /orders` returns `400 QUERY_TIMEOUT` and never returns a partial page; narrow it with **`user`**, **`status`**, a chain filter, or a time range.
+    Queries with **`orderId`** always return each order's current state; other list queries can lag slightly behind writes. For live updates, use the `order.updated` webhook below instead of polls; if you poll, read the order every 5–10 seconds while the user looks at it.
 
     ### Webhooks
 
@@ -773,7 +640,7 @@ An order lives for 15 minutes to 30 days, as **`expiresAt`** sets. You can't cha
 
     **`requestIds`** lists the Relay requests that moved the order's funds. Include them when you contact support.
 
-    To find an order from a transaction hash, look up its request id with [`GET /requests/v3`](/references/api/get-requests) using **`depositTxHash`**, **`fillTxHash`**, or **`refundTxHash`**, then pass it to `getOrders({ requestId })` (`GET /orders?requestId=<requestId>`). Transfers that fund a deposit address and reversals from a deposit address have no Relay request, so their transaction hashes don't match a **`requestId`**.
+    To find an order from a transaction hash, look up its request id with [`GET /requests/v3`](/references/api/get-requests) using **`depositTxHash`**, **`fillTxHash`**, or **`refundTxHash`** (add `includePendingRequests=true` to also match requests still in progress), then pass it to `getOrders({ requestId })` (`GET /orders?requestId=<requestId>`). Transfers that fund a deposit address and reversals from a deposit address have no Relay request, so their transaction hashes don't match a **`requestId`**.
 
     <Info>
     **When a fill doesn't go through.** The funds stay in the Relay Depository Contract while the Relay platform retries the fill. If the fill keeps failing, the Relay Depository Contract refunds the funds to **`refundTo`**. This can happen before **`expiresAt`**.
