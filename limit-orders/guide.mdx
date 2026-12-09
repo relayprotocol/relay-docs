@@ -6,130 +6,119 @@ hidden: true
 ---
 
 <Warning>
-**Closed beta.** Limit orders are available to invited integrators only. This guide and the API it describes can change before general availability.
+**Closed beta.** Limit orders are currently available to invited integrators only. This guide and the Orders API may change before general availability.
 </Warning>
 
-Limit orders let your users sell or buy a token at a price they choose, the limit price. The limit price is all-in: the price of 1 unit of the token after Relay's fees, gas, and your app fees.
+Limit orders let your users buy or sell a token at a specific **limit price**, either on a single chain or cross-chain. The limit price is all-in: it represents the price of 1 whole unit of the token after Relay's fees, gas, and your app fees. Once the market reaches that price, a solver fills the order.
 
-An order can trade on one chain or across chains. When the market reaches the limit price, a solver fills the order.
+You can fund orders in two ways. With a Permit2 signature, funds stay in the user's wallet until the order is ready to fill. With a transfer, the user sends funds upfront to a dedicated deposit address. For supported tokens, you can also enable partial fills so large orders execute across multiple transactions.
 
-You choose how the user funds the order. With a permit, the funds can stay in the user's wallet until the order fills. With a transfer, the user sends the funds to the order's deposit address when they create the order.
+The Orders API supports three order types: limit orders (the focus of this guide), stop orders (which execute at market price once a stop price is reached), and one-cancels-the-other (OCO) orders (which pair a limit price and a stop price on the same balance).
 
-If you allow it, an order can fill in parts.
-
-The Orders API places three order types: limit orders, which this guide is about, stop orders, and one-cancels-the-other (OCO) orders. A stop order buys or sells at the market price when the price reaches a stop price. An OCO order puts a limit price and a stop price on one amount.
-
-In this walkthrough, you place a cross-chain order. It sells 0.001 cbBTC on Base for USDG on Robinhood Chain when 1 cbBTC is worth at least $100,000 after fees. You create the order, sign it, and track it until it closes.
-
-Each step shows the Relay SDK and the API. Every endpoint, field, and error code is in the [Limit Orders API Reference](/limit-orders/api-reference).
+In this walkthrough, you'll place a cross-chain limit order that sells 0.001 cbBTC on Base for USDG on Robinhood Chain once 1 cbBTC is worth at least $100,000 after fees. You'll create the order, sign it, and track it through to completion. Each step includes both Relay SDK and REST API examples. See the [Limit Orders API Reference](/limit-orders/api-reference) for every endpoint, field, and error code.
 
 ## How a limit order works
 
-How an order runs depends on how it's funded. With a permit (`fundingMethod: "permit"`), the Relay platform submits the user's signed permit, and the Permit2 contract moves the funds out of the user's wallet. With a transfer (`fundingMethod: "transfer"`), the user sends the funds to the order.
+Order execution depends on the funding method. With a permit (`fundingMethod: "permit"`), the Relay platform submits the user's signed authorization and the Permit2 contract pulls funds from the user's wallet. With a transfer (`fundingMethod: "transfer"`), the user deposits funds directly into the order's deposit address.
 
 <Tabs>
   <Tab title="Pull (permit)">
-    This flow is a permit at trigger, the default: use it when the funds should stay in the user's wallet until the order is about to fill.
+    By default, permit orders pull funds at trigger time so assets stay in the user's wallet until the order is ready to fill.
 
     ![Limit order lifecycle with a permit](/images/limit-order-lifecycle-pull.png)
 
-    1. **Create.** Send the order to [`POST /orders`](/limit-orders/create-order). The Relay platform checks and prices the order, and returns it as `pending` with the steps that the user must complete.
-    2. **Sign.** The user approves Permit2, one time for each token, and signs the order's permit. You post the signature to [`POST /orders/{orderId}/signature`](/limit-orders/sign-order). The order becomes `open`.
-    3. **Watch.** The Relay platform prices the order with a quote that it can execute. The quote includes all fees, so the Relay platform compares the all-in price with the limit price.
-    4. **Pull and fill.** When the order is about to fill, the Relay platform submits the permit, the funds move to the order, and the order becomes `processing`. When a quote meets the limit price, a solver fills the order. The recipient gets the limit price or better.
-    5. **Close.** The order becomes `closed`. Its **`outcome`** is `filled`, `cancelled`, or `expired`.
+    1. **Create.** Submit the order to [`POST /orders`](/limit-orders/create-order). The API validates and prices the order, returning it as `pending` along with the steps the user needs to complete.
+    2. **Sign.** The user approves Permit2 (once per token) and signs the order's permit. Post the signature to [`POST /orders/{orderId}/signature`](/limit-orders/sign-order) to move the order to `open`.
+    3. **Watch.** The Relay platform checks executable quotes (which include all fees) and compares the resulting all-in price against **`limitPrice`**.
+    4. **Pull and fill.** When the order is ready to fill, the Relay platform submits the permit, Permit2 moves the funds, and the order becomes `processing`. Once an executable quote meets the limit price, a solver fills the order and the recipient receives the limit price or better.
+    5. **Close.** The order moves to `closed` with an **`outcome`** of `filled`, `cancelled`, or `expired`.
   </Tab>
   <Tab title="Push (transfer)">
-    This flow is a transfer at create: use it when the origin currency is on Solana, or when the user's wallet can't sign a permit.
+    Transfer orders are funded upfront at creation. Use this flow when the origin token is on Solana or when the user's wallet cannot sign a permit.
 
     ![Limit order lifecycle with a transfer](/images/limit-order-lifecycle-push.png)
 
-    1. **Create.** Send the order to [`POST /orders`](/limit-orders/create-order) with `fundingMethod: "transfer"`. The Relay platform checks and prices the order, and returns it as `pending` with a `deposit` step that gives the order's deposit address.
-    2. **Send.** The user sends **`amount`** of the origin currency to the deposit address. When the funds arrive, the order becomes `open`.
-    3. **Watch.** The funds wait in the deposit address while the Relay platform watches the price.
-    4. **Fill.** When a quote meets the limit price, a solver fills the order from the funds in the deposit address, and the order becomes `processing`. The recipient gets the limit price or better.
-    5. **Close.** The order becomes `closed`. Its **`outcome`** is `filled`, `cancelled`, or `expired`. The order's deposit address returns the funds that no fill used to **`refundTo`**.
+    1. **Create.** Submit the order to [`POST /orders`](/limit-orders/create-order) with `fundingMethod: "transfer"`. The API validates and prices the order, returning it as `pending` with a `deposit` step containing the order's deposit address.
+    2. **Send.** The user transfers **`amount`** of the origin currency to that deposit address. Once the transfer lands, the order becomes `open`.
+    3. **Watch.** Funds remain in the deposit address while the Relay platform monitors the market price.
+    4. **Fill.** When a quote meets the limit price, a solver fills the order from the deposit address and the order becomes `processing`. The recipient receives the limit price or better.
+    5. **Close.** The order moves to `closed` with an **`outcome`** of `filled`, `cancelled`, or `expired`. The deposit address returns any unused funds to **`refundTo`**.
   </Tab>
 </Tabs>
 
-A permit at create follows the Pull flow, but the Relay platform submits the permit right after the user signs, and the funds move into the order's deposit address. The order stays `open` until it triggers. See [Funding](#funding).
+You can also pair a permit with `fundingTime: "create"`. That follows the Pull flow, except the permit is submitted right after the user signs so funds move immediately into the order's deposit address while the order waits in `open`. See [Funding](#funding) for details.
 
-All orders share these statuses:
+Every order uses the same set of statuses:
 
-| Status | What it means | What the user can do |
+| Status | Meaning | Available actions |
 | --- | --- | --- |
-| `pending` | Created. The user hasn't signed the permit, or the transfer hasn't arrived in the deposit address. | Sign the order or send the funds. Or cancel. |
-| `open` | The funds are committed: the permit is signed, or the funds are in the order's deposit address. The order waits for its price. | Cancel. |
-| `processing` | The Relay platform triggered the order: it made its first attempt to fill the order, including the pull of the funds. The order stays `processing` until it closes. | Wait, or cancel; see [Cancel an order](#cancel-an-order). |
-| `requires_action` | The order can't close until Relay acts. `requiredAction` says why. | Check [`requiredAction`](/limit-orders/api-reference#required-actions). |
-| `closed` | Final. `outcome` says how the order ended: `filled`, `cancelled`, or `expired`. See [Outcomes](#outcomes). | Nothing. |
+| `pending` | Created, awaiting the user's permit signature or incoming transfer. | Sign, send funds, or cancel. |
+| `open` | Funds are committed (permit signed or deposited) and the order is waiting for its price. | Cancel. |
+| `processing` | Triggered: the first fill attempt has started, including pulling funds if applicable. Stays `processing` until close. | Wait, or cancel if eligible (see [Cancel an order](#cancel-an-order)). |
+| `requires_action` | Cannot close until Relay intervenes. Check `requiredAction` for details. | Inspect [`requiredAction`](/limit-orders/api-reference#required-actions). |
+| `closed` | Final state. Check `outcome` (`filled`, `cancelled`, or `expired`) under [Outcomes](#outcomes). | None. |
 
-Every order that the user signs or funds passes through these statuses in the same sequence, whatever its funding. Only the time in each status differs. An order cancelled or expired while `pending` goes straight to `closed`.
+Signed or funded orders always move through these statuses in order, regardless of funding method. Only the time spent in each state varies. Orders cancelled or expired while still `pending` transition straight to `closed`.
 
-A status never moves back, and it describes the whole order:
+Status values describe the whole order and never move backward:
 
-- An order that fills in parts stays `processing` between its fills.
-- An attempt that fails also keeps the order `processing`, and the Relay platform checks again. For example, a pull fails, or a fill's price impact is above **`maxPriceImpact`**.
-- The history shows each fill and each failed attempt.
+- Orders with partial fills remain `processing` between fills.
+- Failed attempts (such as a failed pull or a fill whose price impact exceeds **`maxPriceImpact`**) also leave the order `processing` while the Relay platform retries.
+- Each fill and failed attempt is recorded individually in the order's history.
 
-An order lives for 15 minutes to 30 days, as **`expiresAt`** sets. You can't change an order after you create it. To use a different price, amount, or expiry, cancel the order and create a new one.
+Orders expire between 15 minutes and 30 days from creation, controlled by **`expiresAt`**. You cannot edit an order after creating it. To change the price, amount, or expiry, cancel the order and create a new one.
 
 <Steps titleSize="h2">
   <Step title="Configure">
     **Prerequisites:**
 
     - **Base URL:** `https://api.relay.link`
-    - **API key with limit orders enabled:** The Relay platform enables limit orders per app during the closed beta. Ask your Relay contact to enable your app, then send its key in the **`x-api-key`** header on every orders request.
-    - **Environment:** Node.js 20 or later, with [viem](https://viem.sh). For the SDK path, also install `@relayprotocol/relay-sdk`.
-    - **User wallet:** an EVM wallet with the origin currency (here, at least 0.001 cbBTC on Base). It also needs a small amount of ETH on Base for the one-time Permit2 approval.
+    - **API key with limit orders enabled:** Limit orders are gated per app during the closed beta. Ask your Relay contact to enable your app, then send your API key in the **`x-api-key`** header on every request.
+    - **Environment:** Node.js 20 or later with [viem](https://viem.sh), plus `@relayprotocol/relay-sdk` if you are using the SDK.
+    - **User wallet:** An EVM wallet holding the origin currency (at least 0.001 cbBTC on Base for this walkthrough) and a small amount of ETH on Base for the one-time Permit2 approval.
 
     <Callout icon="key" color="#4615C8">
     **API key permissions**
 
-    - **Create** and **sign** need an active key whose app has limit orders enabled. Otherwise they return `403 FORBIDDEN`.
-    - **List** and **cancel** accept any active key of your app.
-    - Orders belong to your app, not to the key that created them. Any of your app's keys can read and cancel them, and open orders keep running when you rotate a key.
+    - Creating and signing orders requires an active key for an app with limit orders enabled. Unapproved apps receive `403 FORBIDDEN`.
+    - Listing and cancelling orders works with any active key belonging to your app.
+    - Orders are scoped to your app, not to an individual key. Any active key for the app can read or cancel them, and rotating a key does not disrupt open orders.
     </Callout>
 
     ### Set up the SDK
 
-    Install and configure the SDK as described in [Installation](/references/relay-kit/sdk/installation) and [createClient](/references/relay-kit/sdk/createClient). The order actions are on `getClient().actions`: `createOrder`, `getOrders`, `signOrder`, `cancelOrder`, and `executeOrder`. If you proxy requests to keep your API key off the client, make the proxy forward the **`Idempotency-Key`** header too.
+    Install and configure the SDK by following [Installation](/references/relay-kit/sdk/installation) and [createClient](/references/relay-kit/sdk/createClient). Order actions are exposed on `getClient().actions`: `createOrder`, `getOrders`, `signOrder`, `cancelOrder`, and `executeOrder`. If you proxy requests through your backend to keep your API key off the client, make sure your proxy forwards the **`Idempotency-Key`** header as well.
 
     ### Currencies
 
-    An order has two currencies: **`originCurrency`** on **`originChainId`**, which the user gives, and **`destinationCurrency`** on **`destinationChainId`**, which the recipient gets. One of them is the target, the token that the order trades. The other is the stablecoin that prices the order. **`side`** sets which is which:
+    Each order involves two distinct currencies: **`originCurrency`** on **`originChainId`** (what the user spends) and **`destinationCurrency`** on **`destinationChainId`** (what the recipient receives). One is the target token being traded, and the other is the stablecoin used to price the order. The **`side`** field determines which is which:
 
-    - On a `sell`, the target is the origin currency. The destination currency must be an accepted stablecoin.
-    - On a `buy`, the origin currency must be an accepted stablecoin. The target is the destination currency.
+    - On a `sell`, **`originCurrency`** is the target token and **`destinationCurrency`** must be an accepted stablecoin.
+    - On a `buy`, **`originCurrency`** must be an accepted stablecoin and **`destinationCurrency`** is the target token.
 
-    The two currencies must be different. **`amount`** is in the origin currency, and **`limitPrice`** is the price of the target in the stablecoin.
+    **`amount`** is denominated in the origin currency, and **`limitPrice`** is the price of 1 whole unit of the target token in the stablecoin.
 
-    These rules apply during the beta:
+    During the beta, the following currency rules apply:
 
-    - **The origin currency must be a token, not a native currency.** With a permit it must be an ERC-20 on an EVM chain with Permit2. With a transfer it can also be a token on Solana. Then set **`user`** and **`refundTo`** to Solana addresses. See [Funding](#funding).
-    - **The target can't be a native currency**, on a buy or a sell. Use the wrapped token, such as WETH.
-    - **The stablecoin must be an accepted stablecoin that solvers support on its chain.** The accepted stablecoins are USDC (including USDC.e), USDT (including USDT0), USDG, mUSD, pUSD, and CASH. The Relay platform values the stablecoin at exactly $1 when it compares the price with the limit price.
-    - **On a sell, the stablecoin can be on a non-EVM chain,** such as USDC on Solana. Set **`recipient`** to an address on that chain.
-    - **On a buy, the target must be a currency that solvers support on its chain.** [GET /chains](/references/api/get-chains) lists them under **`solverCurrencies`**. The chain can be EVM or non-EVM. On a non-EVM chain, set **`recipient`** to an address on that chain.
-    - **On a sell, the target can be any ERC-20 on its chain,** except fee-on-transfer tokens. If solvers don't support the token, the order swaps it on the origin chain first, on the chains that support this swap. On other chains, create returns `UNSUPPORTED_ROUTE`.
-    - **The origin chain swap relies on the Relay platform.** The Relay platform runs the swap through a Relay platform contract and checks its output onchain before the deposit. Relay Protocol's settlement guarantees don't cover this step.
+    - The origin currency must be a token, not a native currency. Permit orders require an ERC-20 on an EVM chain with Permit2. Transfer orders also support Solana tokens, in which case you must set **`user`** and **`refundTo`** to Solana addresses (see [Funding](#funding)).
+    - The target token cannot be a native currency on either a buy or a sell. Use the wrapped version instead, such as WETH.
+    - The stablecoin must be an accepted stablecoin that solvers support on its chain: USDC (including USDC.e), USDT (including USDT0), USDG, mUSD, pUSD, or CASH. Each is valued at exactly $1 when compared against **`limitPrice`**. On a sell, the stablecoin can live on a non-EVM chain such as Solana (set **`recipient`** to an address on that chain).
+    - On a buy, the target token must be supported by solvers on its destination chain (listed under **`solverCurrencies`** in [GET /chains](/references/api/get-chains)). Both EVM and non-EVM destination chains are supported, and non-EVM destinations require a **`recipient`** address on that chain.
+    - On a sell, the target can be any ERC-20 on its chain except fee-on-transfer tokens. If solvers don't support the token directly, the Relay platform swaps it on the origin chain first on chains that support origin swaps, or returns `UNSUPPORTED_ROUTE` otherwise.
+    - Origin-chain swaps run through a Relay platform contract that verifies the output onchain before depositing. Relay Protocol's settlement guarantees do not cover this step.
 
-    For currency pickers, we recommend that you read **`solverCurrencies`** from `/chains` and leave out the native currency. For the stablecoin, keep only the accepted stablecoins.
-
-    Filter them by **`id`**: `usdc`, `usdc.e`, `usdc.e-cronos`, `usdt`, `usdg`, `musd`, `pusd`, and `cash`. For example, for Robinhood Chain (chain id `4663`):
+    For currency pickers, pull **`solverCurrencies`** from `GET /chains`, exclude the native currency, and filter the stablecoin side by **`id`**: `usdc`, `usdc.e`, `usdc.e-cronos`, `usdt`, `usdg`, `musd`, `pusd`, and `cash`. For example, on Robinhood Chain (chain ID `4663`):
 
     ```bash
     curl -s "https://api.relay.link/chains" | jq '.chains[] | select(.id == 4663) | .solverCurrencies[] | select(.address != "0x0000000000000000000000000000000000000000") | {id, symbol, address}'
     ```
   </Step>
   <Step title="Create the order">
-    Create the order with [`POST /orders`](/limit-orders/create-order), which returns the order with the steps the user still has to complete. Nothing happens onchain until the user signs.
+    Call [`POST /orders`](/limit-orders/create-order) to create the order and get back the steps the user needs to complete. Nothing happens onchain until the user signs or deposits.
 
     ### Request
 
-    This order sells 0.001 cbBTC on Base for USDG on Robinhood Chain (chain id `4663`). It fills when 1 cbBTC is worth at least $100,000 after fees, and it expires in 24 hours.
-
-    The origin and destination currencies are on different chains, so the order is cross-chain. The user spends cbBTC on Base, where every step runs, and the recipient receives USDG on Robinhood Chain:
+    This example places a cross-chain order selling 0.001 cbBTC on Base for USDG on Robinhood Chain (chain ID `4663`), filling when 1 cbBTC is worth at least $100,000 after fees and expiring in 24 hours. Because **`originChainId`** is Base, every user step runs on Base while the recipient receives USDG on Robinhood Chain:
 
     <CodeGroup>
     ```typescript SDK
@@ -178,29 +167,29 @@ An order lives for 15 minutes to 30 days, as **`expiresAt`** sets. You can't cha
     ```
     </CodeGroup>
 
-    The fields that define the order:
+    Key parameters for creating an order:
 
     | Property | Description | Required |
     | --- | --- | --- |
     | **type** | `limit`, `stop`, or `oco`. See [Stop and OCO orders](#stop-and-oco-orders). | ✅ |
-    | **side** | `sell` or `buy`. On a sell, the user gives the target and the recipient gets the stablecoin. On a buy, the user gives the stablecoin and the recipient gets the target. | ✅ |
-    | **originCurrency**, **originChainId** | What the user gives, and its chain. On a buy, an accepted stablecoin. | ✅ |
-    | **destinationCurrency**, **destinationChainId** | What the recipient gets, and its chain. On a sell, an accepted stablecoin. | ✅ |
-    | **limitPrice** | Price of 1 whole unit of the target in the stablecoin, **all-in**: after Relay's fees, gas, and your app fees. On a sell it is the minimum net proceeds per unit; on a buy, the maximum total cost per unit. A decimal string with up to 18 decimal places. Orders have no slippage setting: on a limit order, `limitPrice` bounds the price of a fill, and `maxPriceImpact` bounds its price impact. Relay's fees and gas are set when the fill runs, so they can change after create. | ✅ (❌ on a stop order) |
-    | **stopPrice** | Price of 1 whole unit of the target in the stablecoin, all-in, that starts a stop order's fill. Only on `stop` and `oco` orders. | ❌ (✅ on a stop or OCO order) |
-    | **amount** | Base units of the origin currency. Here `100000` is 0.001 cbBTC. | ✅ |
-    | **expiresAt** | RFC 3339 time, at least 15 minutes and at most 30 days from now. The clock starts at create, not at signing. | ✅ |
-    | **fundingMethod** | `permit` (the default) or `transfer`. See [Funding](#funding). | ❌ |
-    | **fundingTime** | `trigger` or `create`. The default is `trigger` with a permit and `create` with a transfer. | ❌ |
-    | **maxPriceImpact** | The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and the Relay platform checks again. | ❌ |
-    | **allowPartialFills** | `true` lets the order fill in parts. Without it, the order fills whole or not at all. See [Partial fills](#partial-fills). | ❌ |
-    | **recipient**, **refundTo** | Who receives the output, and who receives refunds and reversals. Both default to `user`. `refundTo` can't change after create. | ❌ |
-    | **clientOrderId** | Your own id for the order, 1–128 characters. You can use each id one time. | ❌ |
-    | **Idempotency-Key** header (**idempotencyKey** in the SDK) | Makes a retried create safe; see Optimize. | ❌ |
+    | **side** | `sell` (user spends target, recipient receives stablecoin) or `buy` (user spends stablecoin, recipient receives target). | ✅ |
+    | **originCurrency**, **originChainId** | Currency the user spends and its chain. Must be an accepted stablecoin on a buy. | ✅ |
+    | **destinationCurrency**, **destinationChainId** | Currency the recipient receives and its chain. Must be an accepted stablecoin on a sell. | ✅ |
+    | **limitPrice** | All-in price of 1 whole unit of the target in the stablecoin, after Relay's fees, gas, and your app fees (minimum net proceeds per unit on a sell, or maximum total cost per unit on a buy). Decimal string with up to 18 decimal places. Orders have no slippage setting: `limitPrice` bounds fill price and `maxPriceImpact` bounds price impact. Relay's fees and gas are determined when the fill runs and can change after order creation. | ✅ (❌ on a stop order) |
+    | **stopPrice** | All-in price of 1 whole unit of the target in the stablecoin that triggers a stop fill. Used only on `stop` and `oco` orders. | ❌ (✅ on a stop or OCO order) |
+    | **amount** | Origin currency amount in base units. Here `100000` is 0.001 cbBTC. | ✅ |
+    | **expiresAt** | RFC 3339 timestamp between 15 minutes and 30 days from now. The countdown starts at creation, not at signing. | ✅ |
+    | **fundingMethod** | `permit` (default) or `transfer`. See [Funding](#funding). | ❌ |
+    | **fundingTime** | `trigger` or `create`. Defaults to `trigger` for permits and `create` for transfers. | ❌ |
+    | **maxPriceImpact** | Maximum allowed price impact for a fill. If exceeded, the fill does not start and the order stays `processing` to retry later. | ❌ |
+    | **allowPartialFills** | Set to `true` to allow the order to fill across multiple transactions. Otherwise it fills all at once or not at all. See [Partial fills](#partial-fills). | ❌ |
+    | **recipient**, **refundTo** | Destination recipient address and origin refund/reversal address. Both default to `user`. `refundTo` cannot be changed after creation. | ❌ |
+    | **clientOrderId** | Your own unique identifier for the order (1–128 characters). Cannot be reused across orders. | ❌ |
+    | **Idempotency-Key** header (**idempotencyKey** in the SDK) | Makes retrying order creation safe (see Optimize). | ❌ |
 
     ### Response
 
-    The API returns `{ order }`, a `pending` order with its **`steps`**; the SDK returns the order itself:
+    The REST API wraps the response in `{ order }`, while the SDK returns the order object directly. Either way, the order starts as `pending` with its **`steps`** array populated:
 
     ```json Example order expandable
     {
@@ -288,87 +277,70 @@ An order lives for 15 minutes to 30 days, as **`expiresAt`** sets. You can't cha
     }
     ```
 
-    Before it quotes, create checks that:
+    Before quoting, `POST /orders` checks that:
 
-    - the currencies follow the rules under Configure;
-    - **`expiresAt`** is between 15 minutes and 30 days away;
-    - the order's **`type`**, prices, **`fundingMethod`**, and **`fundingTime`** fit together, and partial fills are allowed only for currencies that support them;
-    - the user's wallet has fewer than **100** orders that are `open` or `processing`, counted across all integrators (`pending` orders don't count);
-    - those orders are on fewer than **50** token pairs, or the new order is on a pair that the user's wallet already trades;
-    - the user's wallet holds at least **`amount`** of the origin currency right now. The balance isn't reserved, so two orders can rely on the same funds.
+    - the currencies satisfy the rules under Configure;
+    - **`expiresAt`** is between 15 minutes and 30 days in the future;
+    - **`type`**, prices, **`fundingMethod`**, and **`fundingTime`** are compatible, and partial fills are only requested for currencies that support them;
+    - the user's wallet has fewer than **100** `open` or `processing` orders across all integrators (`pending` orders are excluded);
+    - those active orders span fewer than **50** token pairs, or the new order uses a pair the user's wallet already trades;
+    - the user's wallet currently holds at least **`amount`** of the origin currency (balances are not reserved, so multiple orders can rely on the same funds).
 
-    There is no fixed minimum order size. But the amount must cover the fees and the route's minimums, or create returns `400 AMOUNT_TOO_LOW`.
-
-    Each failed check returns an **`errorCode`**. After the Relay platform quotes the order, the error also has a **`requestId`** to share with support. See [Errors](/limit-orders/api-reference#errors).
-
-    In the SDK, a failed request throws an `APIError`. Read the code from **`error.rawError.errorCode`**.
+    There is no fixed minimum order size, though **`amount`** must cover fees and route minimums or `POST /orders` returns `400 AMOUNT_TOO_LOW`. Failed checks return an **`errorCode`**, plus a **`requestId`** to share with support if the error occurred after quoting (see [Errors](/limit-orders/api-reference#errors)). In the SDK, failed requests throw an `APIError` with the code at **`error.rawError.errorCode`**.
 
     ### Funding
 
-    Two fields set who moves the user's funds, and when: **`fundingMethod`** and **`fundingTime`**.
+    Use **`fundingMethod`** and **`fundingTime`** to control how and when funds leave the user's wallet.
 
-    With a permit, the user approves Permit2 in the `approve` step, if needed, and signs a permit in the `authorize` step. When the Relay platform submits that permit, the Permit2 contract moves the funds from the user's wallet to the order's deposit address, or to the [Relay Depository Contract](/references/protocol/overview). With a transfer, the user sends the funds in the `deposit` step.
+    With a permit, the user approves Permit2 if needed (`approve`) and signs an EIP-712 permit (`authorize`). When the Relay platform submits that permit, the Permit2 contract transfers funds from the user's wallet to either the order's deposit address or the [Relay Depository Contract](/references/protocol/overview). With a transfer, the user sends funds directly in the `deposit` step.
 
     <Note>
-    The names **`fundingMethod`** and **`fundingTime`**, their values, and their defaults can change before launch.
+    The **`fundingMethod`** and **`fundingTime`** field names, values, and defaults may change before general availability.
     </Note>
 
-    | Method and time | The funds leave the user's wallet | Use it when |
+    | Method and time | When funds leave the user's wallet | When to use |
     | --- | --- | --- |
-    | `permit`, `trigger` (default) | When the order is about to fill | The funds should stay in the user's wallet until the order is about to fill. |
-    | `permit`, `create` | Right after the user signs | The funds should be ready, so a fill never waits on a pull. |
-    | `transfer`, `create` | When the user's transfer arrives | The origin currency is on Solana, or the user's wallet can't sign a permit. |
+    | `permit`, `trigger` (default) | When the order is ready to fill | Keep funds in the user's wallet until execution. |
+    | `permit`, `create` | Right after the user signs | Pre-fund the order so fills don't wait on a permit pull. |
+    | `transfer`, `create` | When the user sends the transfer | Origin currency is on Solana, or the user's wallet can't sign permits. |
 
-    - **A pull needs an ERC-20 on an EVM chain with Permit2**, and a user's wallet that can sign the permit. A transfer works on EVM chains and Solana.
-    - **A transfer can't use `fundingTime: "trigger"`.** Create returns `400 INVALID_REQUEST_PARAMS`.
-    - **A pull doesn't reserve the funds.** Until the pull, the user can still spend them. If the balance is too low at the time of the pull, the order doesn't cancel. It waits with **`latestPriceCheck.reason`** set to `insufficient_balance`, and the Relay platform keeps checking until the funds are back or the order closes.
-    - **The Relay platform chooses when to submit a permit at trigger.** It submits the permit when the order is about to fill, and the exact moment can change.
-    - **An order funded at create, or one that allows partial fills, has its own deposit address.** The funds wait there until a fill uses them or the address returns them to **`refundTo`**, as a reversal. The funds leave the address only for a fill or as a reversal. A fill on a limit order, or on the limit side of an OCO order, is at the limit price or better. A fill on a stop order, or on the stop side of an OCO order, gets at least the minimum output of the quote that started it.
-    - **With partial fills and a permit at trigger, the Relay platform submits the permit at the first trigger,** and the full **`amount`** moves into the order's deposit address. This can be before the first fill. Each fill then uses part of the funds.
-    - **Send exactly `amount` in a transfer.** The deposit address returns funds that arrive after the order closes, and any other currency sent to the address.
-    - **The Relay platform pays the network fee of a reversal.** A refund is different: it sends back the funds of a fill that didn't go through, and it pays its own gas. So **`refundedAmount`** is net of that gas.
+    Keep these funding rules in mind:
+
+    - Permit orders require an ERC-20 on an EVM chain with Permit2, and the user's wallet must support permit signing. Transfer orders work on both EVM chains and Solana, and cannot use `fundingTime: "trigger"` (returns `400 INVALID_REQUEST_PARAMS`).
+    - Permit pulls do not reserve funds, so the user can spend them before execution. If their balance is too low at pull time, the order isn't cancelled. Instead, it waits with **`latestPriceCheck.reason`** set to `insufficient_balance` while the Relay platform keeps checking until the balance recovers or the order closes.
+    - For `permit` + `trigger`, the Relay platform decides when to submit the permit as the order approaches fill, and that timing may change.
+    - Orders funded at creation or enabling partial fills receive a dedicated deposit address. Funds stay there and leave only for a fill or as a reversal back to **`refundTo`**. Limit fills (and the limit side of an OCO order) execute at **`limitPrice`** or better, while stop fills (and the stop side of an OCO order) receive at least the minimum output of the quote that triggered them.
+    - Combining partial fills with `permit` + `trigger` submits the permit on the first trigger, moving the full **`amount`** into the order's deposit address (potentially before the first fill) so each subsequent fill draws from it.
+    - For transfers, send exactly **`amount`**. The deposit address returns any funds that arrive after the order closes as well as any other currency sent to it.
+    - The Relay platform pays the network fee on reversals. Refunds from a failed fill work differently: the Relay Depository Contract deducts gas from the refunded amount, so **`refundedAmount`** is net of gas.
 
     ### Partial fills
 
-    By default, an order fills completely in one fill or not at all. With `allowPartialFills: true`, the order can fill in several fills. On a limit order, each fill is at the limit price or better.
+    By default, orders fill completely in a single transaction or not at all. Setting `allowPartialFills: true` allows an order to fill across multiple transactions, with every fill on a limit order executing at **`limitPrice`** or better.
 
-    - **Partial fills are available for some currencies only:** the currencies with enough liquidity to fill in parts. Create refuses partial fills for other currencies.
-    - **The Relay platform sets the size of each fill** to the amount that can fill at the limit price at that time. There is no fixed minimum fill. Each fill pays its own fees and gas.
-    - **If a remainder costs more to fill than it is worth,** the order's deposit address returns it to **`refundTo`**, and the order closes.
-    - **Each fill is its own Relay request.** **`requestIds`** lists them, **`filledAmount`** adds them up, and each fill adds `fill` entries to the history.
-    - **The order stays `processing`** from its first fill until it closes.
+    Partial fills are only available for currencies with sufficient liquidity, and `POST /orders` rejects `allowPartialFills: true` on other currencies. There is no fixed minimum fill size: the Relay platform sizes each fill to what can execute at the limit price, and each fill pays its own fees and gas. If a leftover remainder costs more to fill than it is worth, the deposit address returns it to **`refundTo`** and the order closes.
+
+    Each fill is tracked as its own Relay request in **`requestIds`**, adds to **`filledAmount`**, and appends `fill` entries to the order's history. The order stays `processing` from the first fill until close.
 
     ### Stop and OCO orders
 
-    A **stop order** (`type: "stop"`) buys or sells at the market price when the price reaches its stop price, **`stopPrice`**. It has no **`limitPrice`**.
+    A **stop order** (`type: "stop"`) buys or sells at market price once the market reaches **`stopPrice`**, which is an all-in price like **`limitPrice`** (stop orders do not take a **`limitPrice`**). A stop sell triggers when the price drops to **`stopPrice`**, and a stop buy triggers when the price rises to it. The order fills from a quote that meets **`stopPrice`**, using that quote's minimum output as its floor. If the fill fails, the Relay platform retries at market price.
 
-    A stop sell starts when the price falls to the stop price. A stop buy starts when the price rises to the stop price.
+    A take profit is just a standard limit order: a limit sell above market price, or a limit buy below it.
 
-    A stop order fills only from a quote that reaches the stop price. The minimum output of the fill is the minimum of that quote.
-
-    If the fill fails, the Relay platform retries at the market price. Like **`limitPrice`**, **`stopPrice`** is an all-in price.
-
-    A take profit is a limit order: a limit sell above the market price, or a limit buy below it.
-
-    An **OCO order** (`type: "oco"`) has a limit side and a stop side on one **`amount`** and one funding. It has both a **`limitPrice`** and a **`stopPrice`**.
-
-    On a sell, **`limitPrice`** is above the market price and **`stopPrice`** is below it, which gives a take profit with a stop loss. The side that the price reaches first fills the order, and the other side ends.
-
-    At launch, an OCO order is a take profit with a stop loss on a sell: it sells above **`limitPrice`** or below **`stopPrice`**. Later, OCO will join any two orders that exclude each other.
+    An **OCO order** (`type: "oco"`) combines a **`limitPrice`** and a **`stopPrice`** against a single **`amount`** and funding source. On a sell, setting **`limitPrice`** above market price and **`stopPrice`** below it pairs a take profit with a stop loss: whichever side is reached first fills the order, and the other side closes. At launch, OCO orders only support take-profit plus stop-loss sells, with general mutually exclusive order pairs coming later.
   </Step>
   <Step title="Execute (fund the order)">
-    Each step in the order's **`steps`** array has its own **`status`**, **`data`**, and **`check`**. [Steps](/limit-orders/api-reference#steps) says when each step appears. Run the `incomplete` steps in order:
+    Each item in **`steps`** includes **`status`**, **`data`**, and **`check`** fields (see [Steps](/limit-orders/api-reference#steps) for when each step appears). Run every `incomplete` step in order:
 
-    - **`approve`** (`transaction`): approves Permit2 to spend the token. It appears only when the user's wallet hasn't approved Permit2 for this token. Send the transaction. Wait for the receipt.
-    - **`authorize`** (`signature`, EIP-712): the Permit2 permit that lets the Permit2 contract transfer the funds when the Relay platform submits it, at the time that **`fundingTime`** sets.
+    - **`approve`** (`transaction`): Approves Permit2 to spend the origin token. Included only when the user's wallet hasn't already approved Permit2 for that token. Send the transaction and wait for its receipt before continuing.
+    - **`authorize`** (`signature`, EIP-712): Signs the Permit2 permit that lets the Permit2 contract transfer funds when the Relay platform submits it (at the time configured by **`fundingTime`**).
       1. Sign **`data.sign`**.
-      2. Post **`data.post.body`** to **`data.post.endpoint`** ([Sign an order](/limit-orders/sign-order)). Put the signature in the **`signature`** query parameter.
-      3. Read the order in the response. It is now `open`.
-    - **`deposit`** (`transaction`), with a transfer: the user's transfer to the order's deposit address. Its **`depositAddress`** object gives the **`address`**, as on a [deposit address quote](/features/deposit-addresses). Send **`amount`** of the origin currency on **`originChainId`**. When the funds arrive, the order becomes `open`.
+      2. POST **`data.post.body`** to **`data.post.endpoint`** ([Sign an order](/limit-orders/sign-order)) with the signature in the **`signature`** query parameter.
+      3. Read the updated `open` order from the response.
+    - **`deposit`** (`transaction`, transfer orders only): Transfers funds to the order's deposit address. **`depositAddress.address`** holds the destination address (matching a [deposit address quote](/features/deposit-addresses)). Send **`amount`** of the origin currency on **`originChainId`**. Once the transfer lands, the order becomes `open`.
 
-    The SDK runs the steps for you. Pass the order and a wallet to `executeOrder`.
-
-    To create and fund the order in one call, pass **`wallet`** to `createOrder`. The examples below use the default funding: a permit at trigger.
+    With the SDK, pass the order and a wallet to `executeOrder` to run all steps automatically, or pass **`wallet`** straight to `createOrder` to create and fund the order in one call. The examples below use the default funding mode (`permit` at `trigger`).
 
     <CodeGroup>
     ```typescript SDK expandable
@@ -482,21 +454,16 @@ An order lives for 15 minutes to 30 days, as **`expiresAt`** sets. You can't cha
     ```
     </CodeGroup>
 
-    Keep these in mind when you run the steps:
+    Keep these details in mind when running steps:
 
-    - **Switch the user's wallet to `order.originChainId` first.** Every step runs on the origin chain. The SDK checks the wallet client's chain but doesn't switch it for you.
-    - **Post the signature with a JSON body.** Send `{}` with `Content-Type: application/json`. The API rejects an empty body with that content type. The SDK sends the body for you.
-    - **The signature must come from `user`.** Any other signer returns `400 INVALID_SIGNATURE`.
-    - **A signature counts toward the caps.** If the user's wallet reached a cap after create, the post returns `400 MAX_OPEN_ORDERS_REACHED` or `400 MAX_OPEN_ORDER_PAIRS_REACHED`.
-    - **A second signature on a signed order returns `409 ORDER_ALREADY_SIGNED`.** Treat this response as success. For example, you get it when you retry a post whose response you lost.
-    - **A signature on an order that closed unsigned returns `409 ORDER_NOT_PENDING`.** This order was cancelled while `pending`, or it expired before the user signed it.
-    - **An order that the user never signed or funded closes as `expired` at `expiresAt`.** The Relay platform sends no webhook for it, so read the order to see that it closed. If a transfer arrives after that, the deposit address returns it.
-    - **To resume an abandoned order,** read it with `getOrders` ([`GET /orders?orderId=`](/limit-orders/list-orders)). Then run its steps again with `executeOrder`.
-    - **The `approve` step stays `incomplete` after you send it,** because the Relay platform doesn't track the approval. Before you send it again, check the Permit2 allowance of the user's wallet or the status of the approval transaction.
-    - **If you collect the signature yourself,** submit it with `signOrder({ orderId, signature })`. Or post it to the endpoint of the `authorize` step, as above. The same rules apply: the signature must come from **`user`**, and the API call needs a JSON body.
+    - Switch the user's wallet to **`order.originChainId`** first. Every step runs on the origin chain, and while the SDK verifies the wallet client's chain, it does not switch chains automatically.
+    - Always send `{}` with `Content-Type: application/json` when posting a signature, since the API rejects an empty body with that content type (the SDK handles this for you). The signature must come from **`user`** or the API returns `400 INVALID_SIGNATURE`. If you collect signatures separately, submit them with `signOrder({ orderId, signature })` or POST directly to the `authorize` step's endpoint.
+    - Signing counts toward the per-wallet order and token-pair caps, so hitting a cap after creation returns `400 MAX_OPEN_ORDERS_REACHED` or `400 MAX_OPEN_ORDER_PAIRS_REACHED`. Submitting a signature twice returns `409 ORDER_ALREADY_SIGNED`, which you can safely treat as success when retrying a lost response. Signing an order that was cancelled or expired while `pending` returns `409 ORDER_NOT_PENDING`.
+    - Orders that are never signed or funded close as `expired` at **`expiresAt`** without firing a webhook, so fetch the order to confirm it closed. If a transfer arrives after expiry, the deposit address returns it.
+    - To resume an abandoned order, fetch it with `getOrders` ([`GET /orders?orderId=`](/limit-orders/list-orders)) and pass it to `executeOrder`. The `approve` step stays `incomplete` after submission because the Relay platform does not track ERC-20 approvals, so check the Permit2 allowance on the user's wallet or the approval transaction status before prompting again.
   </Step>
   <Step title="Monitor">
-    Read the order until **`status`** is `closed`, then read its **`outcome`**. To show a user's active orders, [list them](/limit-orders/list-orders) by **`user`** and **`status`**:
+    Track the order until **`status`** reaches `closed`, then inspect **`outcome`**. To display a user's active orders, [list them](/limit-orders/list-orders) filtered by **`user`** and **`status`**:
 
     <CodeGroup>
     ```typescript SDK
@@ -526,19 +493,15 @@ An order lives for 15 minutes to 30 days, as **`expiresAt`** sets. You can't cha
     ```
     </CodeGroup>
 
-    Both return `{ orders, continuation }`. Pass **`continuation`** back to read the next page.
-
-    For live updates, use the `order.updated` webhook below instead of polls. If you poll, read the order every 5–10 seconds while the user looks at it.
+    Both return `{ orders, continuation }`. Pass **`continuation`** back to fetch the next page. For live updates, prefer the `order.updated` webhook over polling. If you do poll, checking every 5–10 seconds while the user is viewing the page is plenty.
 
     ### Webhooks
 
-    The Relay platform sends an `order.updated` webhook when an order's history gets new entries. An entry records a status change or a movement of the order's funds. The user is often away when an order fills, so we recommend webhooks.
+    The Relay platform sends an `order.updated` webhook whenever new history entries are recorded on an order (such as status changes or fund movements). Because users are often offline when limit orders fill, webhooks are the recommended way to stay in sync.
 
-    **Configuration.** To set up `order.updated` webhooks for your app, contact the Relay team. You can't set them up in the Dashboard yet. Send the HTTPS URL of your endpoint, and any custom headers to include on each request.
+    **Configuration.** Contact the Relay team to configure `order.updated` webhooks for your app (self-serve setup isn't available in the Dashboard yet). Provide your HTTPS endpoint URL and any custom headers you want included on each delivery.
 
-    **Payload.** Each webhook has the current order, in the shape that the API returns. It also has the new history entries in **`entries`**, a list.
-
-    Entries that the Relay platform writes together arrive in one webhook. For example, when a transfer arrives, one webhook has two entries: the funding and the `open` status:
+    **Payload.** Each delivery includes the full current order object alongside an **`entries`** array containing the new history entries. Entries written together are batched into a single delivery. For example, when a transfer arrives, one webhook carries both the funding entry and the transition to `open`:
 
     ```json
     {
@@ -572,91 +535,84 @@ An order lives for 15 minutes to 30 days, as **`expiresAt`** sets. You can't cha
     }
     ```
 
-    The `order` above is shortened. Webhooks have the full Order object.
+    The `order` snippet above is abbreviated. Live webhooks include the full Order object, and each entry's **`type`** determines its remaining fields (see [Webhook: order.updated](/limit-orders/webhook) for every entry type and trigger).
 
-    The **`type`** of each entry sets its other fields. [Webhook: order.updated](/limit-orders/webhook) lists every entry type and when the Relay platform sends it.
+    **Verification.** Order webhooks use the same signing scheme as other Relay webhooks: `X-Signature-Timestamp` holds the timestamp, and `X-Signature-SHA256` holds the HMAC-SHA256 digest of `<timestamp>.<body>` signed with one of your app's active API keys. Verify against every active key on your app and reject invalid requests with a non-2xx status (see [Webhooks](/references/api/api_guides/webhooks#verification) for a code example).
 
-    **Verification.** The Relay platform signs these webhooks like its other webhooks. The `X-Signature-Timestamp` header has the timestamp. The `X-Signature-SHA256` header has the HMAC-SHA256 of `<timestamp>.<body>`, with one of your app's active API keys as the key.
+    **Handling deliveries:**
 
-    Check the signature against each active key of the app. Reject a request that fails with a non-2xx status. See [Webhooks](/references/api/api_guides/webhooks#verification) for an example.
-
-    **Handle deliveries.**
-
-    - The Relay platform retries a delivery that times out or gets a non-2xx response, with exponential backoff. So the same entry can arrive more than one time, for example when your endpoint responds too slowly. Entry ids are unique within an order. Drop duplicate entries on the pair of **`data.order.id`** and the entry's **`id`**.
-    - The Relay platform doesn't guarantee the order of webhooks. Within one webhook, **`entries`** is in the order the Relay platform wrote them. Treat entry ids as opaque: use them only to drop duplicates.
-    - For the order's status, keep the status that is furthest along the lifecycle: `pending`, `open`, `processing`, `requires_action`, then `closed`. A status never moves back, so never replace a status with an earlier one. For the other fields, keep the `order` with the latest **`updatedAt`**.
-    - The Relay platform doesn't send entries from before an endpoint subscribed to `order.updated`. To catch up, read the order with [`GET /orders?orderId=`](/limit-orders/list-orders).
-    - Respond with a 2xx quickly. Do slow work after the response.
+    - Failed or timed-out deliveries retry with exponential backoff, so the same entry can arrive more than once if your endpoint responds slowly. Deduplicate on the pair `(data.order.id, entry.id)`.
+    - Delivery order across webhooks is not guaranteed, though **`entries`** within a single webhook preserve the order they were written. Treat entry IDs as opaque and use them only for deduplication.
+    - Because order statuses never move backward, always keep the status furthest along the lifecycle (`pending` -> `open` -> `processing` -> `requires_action` -> `closed`). For all other fields, keep the `order` snapshot with the latest **`updatedAt`**.
+    - Events recorded before your endpoint subscribed are not replayed. Fetch the order with [`GET /orders?orderId=`](/limit-orders/list-orders) to catch up.
+    - Return a 2xx response promptly and handle slow work asynchronously.
 
     ### Why hasn't my order filled?
 
-    Every order has two price checks that you can use to show progress and explain a wait. **`latestPriceCheck`** is the result of the Relay platform's latest price check. **`closestPriceCheck`** is the check whose all-in price came closest to the limit price, or to the stop price on a stop. Both have these fields:
+    Every order exposes two price-check snapshots for surfacing progress to users: **`latestPriceCheck`** (the most recent check) and **`closestPriceCheck`** (the check whose all-in price came closest to **`limitPrice`**, or **`stopPrice`** on a stop order). Both share the same structure:
 
     | Field | Description |
     | --- | --- |
     | **marketPrice** | USD per whole unit of the target before Relay's and your app's fees. |
-    | **allInPrice** | USD per whole unit of the target after all fees. This is what the Relay platform compares with `limitPrice` or `stopPrice`. |
-    | **reason** | Why the order didn't fill at this check, or `null` when nothing stopped it. |
-    | **checkedAt** | When the check ran. |
+    | **allInPrice** | USD per whole unit of the target after all fees. Compared against `limitPrice` or `stopPrice`. |
+    | **reason** | Why the order didn't fill on this check, or `null` if nothing blocked it. |
+    | **checkedAt** | Timestamp of the check. |
 
-    | `reason` | What it means | What to show |
+    | `reason` | Meaning | Suggested UI |
     | --- | --- | --- |
-    | `insufficient_balance` | The user's wallet holds less than `amount` of the origin currency. | Ask the user to top up. |
-    | `insufficient_allowance` | The Permit2 allowance of the user's wallet for the token is below `amount`. | Ask the user to approve Permit2 again. |
-    | `no_route` | No route can currently quote the order. | That the order is waiting for liquidity. |
-    | `price_not_reached` | The all-in price hasn't reached the limit price or stop price. | The distance between `allInPrice` and that price. |
+    | `insufficient_balance` | The user's wallet holds less than `amount` of the origin currency. | Prompt the user to top up. |
+    | `insufficient_allowance` | The Permit2 allowance on the user's wallet is below `amount`. | Prompt the user to re-approve Permit2. |
+    | `no_route` | No route can currently quote the order. | Indicate that the order is waiting for liquidity. |
+    | `price_not_reached` | The all-in price hasn't reached `limitPrice` or `stopPrice`. | Show the gap between `allInPrice` and the target price. |
 
-    When more than one reason applies, **`reason`** is the first in the table. The Relay platform checks balance and allowance before the route and the price.
+    When multiple conditions apply, **`reason`** reports the first matching row above (balance and allowance are checked before routing and price). Whenever a quote succeeds, `marketPrice` and `allInPrice` are still populated, so you can display the distance to the limit price alongside a top-up warning.
 
-    If the Relay platform could quote the order, the check still has its prices. So you can show the distance to the limit price while you ask the user to fix their balance.
+    **`latestPriceCheck`** is `null` until the first check runs, and **`closestPriceCheck`** is `null` until a check produces an all-in price. Which check **`closestPriceCheck`** tracks depends on the order type and side:
 
-    **`latestPriceCheck`** is `null` until the first check. **`closestPriceCheck`** is `null` until a check has an all-in price. Which check **`closestPriceCheck`** holds depends on the order:
+    - Limit sell: highest all-in price so far. Limit buy: lowest.
+    - Stop sell: lowest all-in price so far. Stop buy: highest.
+    - Once a check crosses **`limitPrice`** or **`stopPrice`**, the check furthest past it.
 
-    - On a limit sell, the check with the highest all-in price so far. On a limit buy, the check with the lowest.
-    - On a stop order, the opposite: the lowest on a stop sell, and the highest on a stop buy.
-    - After a check reaches **`limitPrice`** or **`stopPrice`**, the check furthest past it.
-
-    An order short of balance or allowance doesn't fill. It waits, and it fills after the user fixes the problem, if the price is still met before **`expiresAt`**. These two reasons apply only while the funds are in the user's wallet.
+    Balance and allowance checks apply only while funds remain in the user's wallet. An order that fails either check waits without cancelling and will still fill if the user tops up or re-approves and the price is met before **`expiresAt`**.
 
     ### Outcomes
 
-    | `outcome` | What it means |
+    | `outcome` | Description |
     | --- | --- |
-    | `filled` | The order filled. With partial fills, it filled in one or more fills, and the order's deposit address returned any remainder that was too small to fill. |
-    | `cancelled` | You or the Relay platform cancelled the order. `cancellationReason` is `requested` when you cancelled it. It is `access_revoked` when your app lost access to limit orders. |
-    | `expired` | `expiresAt` passed before the order filled, or before the user signed or funded it. |
+    | `filled` | The order filled. With partial fills enabled, it filled across one or more transactions and the deposit address returned any unfillable remainder. |
+    | `cancelled` | Cancelled by you (`cancellationReason: "requested"`) or by the Relay platform (`cancellationReason: "access_revoked"` if your app lost limit-order access). |
+    | `expired` | **`expiresAt`** passed before the order filled, or before the user signed or funded it. |
 
-    **`outcome`** and **`cancellationReason`** are `null` until the order closes.
+    Both **`outcome`** and **`cancellationReason`** remain `null` until the order closes.
 
-    A cancelled or expired order can have filled in part. It keeps that part in **`filledAmount`**, and the other funds go back to **`refundTo`** as a refund or a reversal. Each amount on the order is the total of the succeeded movements of its kind, in base units:
+    A cancelled or expired order may still have partially filled. In that case, **`filledAmount`** reflects what executed, and any remaining funds return to **`refundTo`** via a refund or reversal. Each amount field totals completed movements of its type in base units:
 
-    | Amount | What it counts | Currency |
+    | Field | Tracks | Currency |
     | --- | --- | --- |
-    | **fundedAmount** | Funds that left the user's wallet for the order, by a pull or a transfer. | The origin currency |
-    | **filledAmount** | What the recipient received. | The destination currency |
-    | **refundedAmount** | Funds of a fill that didn't go through, which the Relay Depository Contract refunded to `refundTo`. A refund pays its own gas, so this amount is net of it. | The currency that the Relay Depository Contract held for the order. Usually the origin currency. On a sell of a token that solvers don't support, a stablecoin on the origin chain. |
-    | **reversedAmount** | Funds that no fill used, returned from the order's deposit address to `refundTo` (a reversal). The Relay platform pays the network fee. | The origin currency |
-    | **withdrawnAmount** | Funds that the user withdrew from their balance in the Relay Protocol Hub, after Relay Protocol credited the funds there. See [Programmatic Withdrawals](/references/protocol/guides/withdrawals). | The currency that the Relay Depository Contract held for the order |
+    | **fundedAmount** | Funds that left the user's wallet for the order via a permit pull or transfer. | Origin currency |
+    | **filledAmount** | Total output delivered to the recipient. | Destination currency |
+    | **refundedAmount** | Funds from a failed fill refunded by the Relay Depository Contract to `refundTo`. Refunds pay their own gas, so this figure is net of gas. | Currency held by the Relay Depository Contract for the order (usually the origin currency, or an origin-chain stablecoin when selling a token solvers don't support) |
+    | **reversedAmount** | Unused funds returned from the order's deposit address to `refundTo` (a reversal). The Relay platform pays the network fee. | Origin currency |
+    | **withdrawnAmount** | Funds the user withdrew from their Relay Protocol Hub balance after Relay Protocol credited them there. See [Programmatic Withdrawals](/references/protocol/guides/withdrawals). | Currency held by the Relay Depository Contract for the order |
 
-    **`requestIds`** lists the Relay requests that moved the order's funds. Include them when you contact support.
+    **`requestIds`** lists the Relay requests that moved funds for the order. Include them when contacting support.
 
     <Info>
-    **When a fill doesn't go through.** The funds stay in the Relay Depository Contract while the Relay platform retries the fill. If the fill keeps failing, the Relay Depository Contract refunds the funds to **`refundTo`**. This can happen before **`expiresAt`**.
+    **When a fill fails.** Funds remain in the Relay Depository Contract while the Relay platform retries the fill. If retries keep failing, the Relay Depository Contract refunds them to **`refundTo`**, which can happen before **`expiresAt`**.
 
-    If the balance or the Permit2 allowance is too low at the time of the pull, the order waits, and the Relay platform keeps checking. For example, the user spent the funds or revoked the approval.
+    Low balance or Permit2 allowance at pull time keeps the order waiting while the Relay platform keeps checking (for instance, if the user spent funds or revoked approval). A failed pull, a failed fill attempt, or a fill exceeding **`maxPriceImpact`** keeps the order `processing` while it retries.
 
-    If a pull or a fill attempt fails, or a fill's price impact is above **`maxPriceImpact`**, the order stays `processing`, and the Relay platform checks again.
-
-    If a refund or reversal fails, the Relay platform adds a `failed` history entry. If Relay has no other way to send the funds back, the order moves to `requires_action` with `manual_recovery`.
+    If a refund or reversal fails, a `failed` history entry is recorded. If Relay has no automated way to return the funds, the order moves to `requires_action` with `manual_recovery`.
     </Info>
 
     ### Cancel an order
 
-    There are two kinds of cancel:
+    You can cancel an order in two ways:
 
-    - **Soft cancel (default).** The order closes as `cancelled` with `cancellationReason: "requested"`. It costs no gas. The Relay platform never uses the signature, and it deletes the signature.
-    - **Onchain cancel.** The order closes the same way. The response also has a `cancel` transaction step that burns the permit's Permit2 nonce, so nobody can use the signature. With a **`wallet`**, the SDK sends the transaction for you. With the API, send it like the `approve` step.
-    - **The `cancel` step appears only while the permit is valid and unused,** on an order funded with a permit. It stays `incomplete` after you send it.
+    - **Soft cancel (default):** Closes the order as `cancelled` (`cancellationReason: "requested"`) with no gas cost. The Relay platform deletes the signature and never submits it.
+    - **Onchain cancel:** Closes the order the same way, and returns a `cancel` transaction step that burns the permit's Permit2 nonce so the signature can never be used onchain. Pass a **`wallet`** in the SDK to send it automatically, or submit it manually like the `approve` step over the REST API.
+
+    The `cancel` step is returned only for permit-funded orders whose permit is still valid and unused, and remains `incomplete` after you submit it.
 
     <CodeGroup>
     ```typescript SDK
@@ -684,31 +640,38 @@ An order lives for 15 minutes to 30 days, as **`expiresAt`** sets. You can't cha
     ```
     </CodeGroup>
 
-    Which orders can be cancelled:
+    Cancellation behavior depends on the order's current state:
 
-    - **`pending` orders, and `open` orders whose funds are still in the user's wallet,** close immediately.
-    - **An `open` order with funds in its deposit address** closes as `cancelled`. The deposit address returns the funds to **`refundTo`**, and **`reversedAmount`** shows them.
-    - **A `processing` order with no fill in progress** stops. It stays `processing` until its funds are back, then closes as `cancelled`.
-      - The Relay Depository Contract refunds a fill that didn't go through. **`refundedAmount`** shows the amount.
-      - The order's deposit address returns the funds that no fill used. **`reversedAmount`** shows the amount.
-    - **During a fill,** a cancel never stops the fill. If some funds aren't in a fill yet, the Relay platform accepts the cancel, and the response has a warning. The fill runs to its end, no new fill starts, and the deposit address returns the other funds. If all of the funds are in the fill, the cancel returns `409 ORDER_NOT_CANCELLABLE`.
-    - **Other orders return `409 ORDER_NOT_CANCELLABLE`:** an order whose pull is in progress, an order in `requires_action`, an order past **`expiresAt`**, and an order that filled or expired.
-    - **A cancelled order returns `409 ORDER_ALREADY_CANCELLED`.** You can't add an onchain cancel to a soft-cancelled order, so choose soft or onchain on the first call.
+    | Order state | Behavior |
+    | --- | --- |
+    | `pending`, or `open` (wallet-funded) | Closes immediately. |
+    | `open` (deposit-address funded) | Closes as `cancelled`. The deposit address reverses the unused funds to `refundTo` (tracked in `reversedAmount`). |
+    | `processing` with no fill in progress | Stops new fill attempts, stays `processing` until all funds are back, then closes as `cancelled`. Failed fills are refunded by the Relay Depository Contract (`refundedAmount`), and unused funds in the deposit address are reversed (`reversedAmount`). |
+    | `processing` with an active fill | Never interrupts the in-flight fill. If some funds have not entered a fill yet, the request succeeds with a warning, the active fill completes, no new fill starts, and the deposit address returns the remaining funds. If all funds are in the active fill, returns `409 ORDER_NOT_CANCELLABLE`. |
+    | Pull in progress, `requires_action`, past `expiresAt`, or already `filled`/`expired` | Returns `409 ORDER_NOT_CANCELLABLE`. |
+    | Already `cancelled` | Returns `409 ORDER_ALREADY_CANCELLED`. You cannot upgrade a soft cancel to an onchain cancel later, so choose the mode on the first call. |
   </Step>
   <Step title="Optimize">
-    You've placed and tracked your first limit order. These options help in production:
+    ### Reliability and tracking
 
-    - **Retry creates safely.** Send an **`Idempotency-Key`** header (**`idempotencyKey`** in the SDK), 1–255 characters, on every create. A retry with the same key and body returns the first order, not a second one. The same key with a different body returns `409 IDEMPOTENCY_KEY_REUSED`. When you retry, send the exact body again, with the same **`expiresAt`**.
-    - **Match orders to your records.** **`clientOrderId`** stores your own id on the order, as **`order.clientOrderId`**. If the id is already in use, create returns `409 CLIENT_ORDER_ID_EXISTS`.
-    - **Show the market price.** Read the target's USD price with [GET /currencies/token/price/v2](/references/api/get-token-price-v2) to offer presets such as market, +1%, or +5%. **`limitPrice`** is an all-in price. So a limit price set exactly at the market price waits until the market moves past it by the fees.
-    - **Charge app fees.** Add `appFees: [{ "recipient": "...", "fee": "50" }]`, in bps, as on a quote. See [App Fees](/features/app-fees). App fees are part of the all-in price the order must meet.
-    - **Sponsor fees.** **`subsidizeFees`**, **`sponsoredFeeComponents`**, **`maxSubsidizationAmount`**, and **`subsidizationBps`** work as on a quote and draw on your app balance. See [Fee Sponsorship](/features/fee-sponsorship).
-    - **Trade on one chain or across chains.** This guide delivers on Robinhood Chain because **`destinationChainId`** differs from **`originChainId`**. Use the same chain for both to place a same-chain order. The steps always run on the origin chain, **`originChainId`**.
-    - **Warn about balance and approvals.** With a permit at trigger, the Relay platform checks the balance at create but doesn't reserve it. If the user moves the funds or revokes the Permit2 approval, the order waits. Its **`latestPriceCheck.reason`** is `insufficient_balance` or `insufficient_allowance`. Show that reason so the user can fix it before **`expiresAt`**.
-    - **Keep orders private.** An open order's **`limitPrice`**, **`amount`**, and **`user`** tell others when the fill comes and how large it is. Others can then sandwich a leaked order when it fills.
-      - Read orders from your backend, and show each user only their own orders.
-      - Don't show orders in public endpoints, pages, analytics, or logs.
-      - Keep your API keys on your server, so nobody else can list your app's orders.
-    - **Know what shows onchain.** The balance of a deposit address is public, so an order with a deposit address shows its unfilled amount. An order with a permit at trigger and no partial fills shows nothing onchain before its fill.
+    Send an **`Idempotency-Key`** header (**`idempotencyKey`** in the SDK, 1–255 characters) on every `POST /orders` request. Retrying with the same key and exact request body (including **`expiresAt`**) returns the original order instead of creating a duplicate, while reusing a key with a different body returns `409 IDEMPOTENCY_KEY_REUSED`.
+
+    Use **`clientOrderId`** to attach your own identifier to an order (echoed back as **`order.clientOrderId`**). Duplicate values return `409 CLIENT_ORDER_ID_EXISTS`.
+
+    For permit-at-trigger orders, keep in mind that balances are checked at creation without being reserved. If the user moves funds or revokes their Permit2 approval, the order waits with **`latestPriceCheck.reason`** set to `insufficient_balance` or `insufficient_allowance`. Surface that status in your UI so they can resolve it before **`expiresAt`**.
+
+    ### Pricing, fees, and chains
+
+    Fetch the target token's current USD price from [GET /currencies/token/price/v2](/references/api/get-token-price-v2) if you want to offer quick presets like market, +1%, or +5%. Because **`limitPrice`** is all-in, setting it right at the current market price means the market has to move past it enough to cover fees before the order can fill.
+
+    App fees and fee sponsorship work just like they do on quotes. Pass `appFees: [{ "recipient": "...", "fee": "50" }]` (in bps) to include app fees in the all-in price ([App Fees](/features/app-fees)), or use **`subsidizeFees`**, **`sponsoredFeeComponents`**, **`maxSubsidizationAmount`**, and **`subsidizationBps`** to draw from your app balance ([Fee Sponsorship](/features/fee-sponsorship)).
+
+    This walkthrough delivers on Robinhood Chain because **`destinationChainId`** differs from **`originChainId`**. Set both to the same chain ID for a same-chain order. Either way, user steps always execute on **`originChainId`**.
+
+    ### Privacy and onchain visibility
+
+    An open order's **`limitPrice`**, **`amount`**, and **`user`** reveal when and how much will execute, exposing users to sandwich attacks if leaked. Fetch orders from your backend, show each user only their own orders, keep API keys server-side, and avoid logging order details in public endpoints or analytics.
+
+    Keep onchain visibility in mind too: deposit address balances are public, so any order using a deposit address reveals its unfilled amount onchain. Permit-at-trigger orders without partial fills leave nothing onchain until execution.
   </Step>
 </Steps>
