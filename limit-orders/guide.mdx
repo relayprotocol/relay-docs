@@ -526,9 +526,9 @@ An order lives for 15 minutes to 30 days, as **`expiresAt`** sets. You can't cha
     ```
     </CodeGroup>
 
-    Both return `{ orders, continuation }`. Pass **`continuation`** back to read the next page.
+    Both return `{ orders, continuation }`. **`limit`** takes an integer from 1 to 100 (default 20), and **`continuation`** reads the next page with the same **`sortBy`**. For the full set of filters, grouped **`filters`**, sorting, and query limits, see [List Orders](/limit-orders/list-orders) and the [Limit Orders API Reference](/limit-orders/api-reference).
 
-    For live updates, use the `order.updated` webhook below instead of polls. If you poll, read the order every 5–10 seconds while the user looks at it.
+    Queries with **`orderId`** always return each order's current state; other list queries can lag slightly behind writes. For live updates, use the `order.updated` webhook below instead of polls; if you poll, read the order every 5–10 seconds while the user looks at it.
 
     ### Webhooks
 
@@ -640,6 +640,8 @@ An order lives for 15 minutes to 30 days, as **`expiresAt`** sets. You can't cha
 
     **`requestIds`** lists the Relay requests that moved the order's funds. Include them when you contact support.
 
+    To find an order from a transaction hash, look up its request id with [`GET /requests/v3`](/references/api/get-requests) using **`depositTxHash`**, **`fillTxHash`**, or **`refundTxHash`** (add `includePendingRequests=true` to also match requests still in progress), then pass it to `getOrders({ requestId })` (`GET /orders?requestId=<requestId>`). Transfers that fund a deposit address and reversals from a deposit address have no Relay request, so their transaction hashes don't match a **`requestId`**.
+
     <Info>
     **When a fill doesn't go through.** The funds stay in the Relay Depository Contract while the Relay platform retries the fill. If the fill keeps failing, the Relay Depository Contract refunds the funds to **`refundTo`**. This can happen before **`expiresAt`**.
 
@@ -699,7 +701,7 @@ An order lives for 15 minutes to 30 days, as **`expiresAt`** sets. You can't cha
     You've placed and tracked your first limit order. These options help in production:
 
     - **Retry creates safely.** Send an **`Idempotency-Key`** header (**`idempotencyKey`** in the SDK), 1–255 characters, on every create. A retry with the same key and body returns the first order, not a second one. The same key with a different body returns `409 IDEMPOTENCY_KEY_REUSED`. When you retry, send the exact body again, with the same **`expiresAt`**.
-    - **Match orders to your records.** **`clientOrderId`** stores your own id on the order, as **`order.clientOrderId`**. If the id is already in use, create returns `409 CLIENT_ORDER_ID_EXISTS`.
+    - **Match orders to your records.** **`clientOrderId`** stores your own id on the order, as **`order.clientOrderId`**. If the id is already in use, create returns `409 CLIENT_ORDER_ID_EXISTS`. Look up orders by your id with `getOrders({ clientOrderId })` (`GET /orders?clientOrderId=...`), or use **`filters`** if the id contains commas or leading or trailing spaces.
     - **Show the market price.** Read the target's USD price with [GET /currencies/token/price/v2](/references/api/get-token-price-v2) to offer presets such as market, +1%, or +5%. **`limitPrice`** is an all-in price. So a limit price set exactly at the market price waits until the market moves past it by the fees.
     - **Charge app fees.** Add `appFees: [{ "recipient": "...", "fee": "50" }]`, in bps, as on a quote. See [App Fees](/features/app-fees). App fees are part of the all-in price the order must meet.
     - **Sponsor fees.** **`subsidizeFees`**, **`sponsoredFeeComponents`**, **`maxSubsidizationAmount`**, and **`subsidizationBps`** work as on a quote and draw on your app balance. See [Fee Sponsorship](/features/fee-sponsorship).

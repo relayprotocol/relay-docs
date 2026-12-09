@@ -17,7 +17,7 @@ The limit orders API has four endpoints:
 | --- | --- | --- | --- | --- |
 | `POST` | `/orders` | [Create an order](/limit-orders/create-order) | `createOrder` | Limit orders enabled for its app |
 | `POST` | `/orders/{orderId}/signature` | [Sign an order](/limit-orders/sign-order), which opens it | `signOrder` | Limit orders enabled for its app |
-| `GET` | `/orders` | [List orders](/limit-orders/list-orders), or read one by id | `getOrders` | Any active key of the app |
+| `GET` | `/orders` | [List orders](/limit-orders/list-orders): filter, sort, and page orders, or read one by id | `getOrders` | Any active key of the app |
 | `POST` | `/orders/{orderId}/cancel` | [Cancel an order](/limit-orders/cancel-order) | `cancelOrder` | Any active key of the app |
 
 The Relay platform sends status changes to your server with the [order.updated webhook](/limit-orders/webhook).
@@ -30,7 +30,7 @@ Pass **`apiKey`** to `createClient` only on your server. In the browser, point *
 
 **Ownership.** Orders belong to the app whose key created them, not to the key. Any active key of that app can read and cancel the app's orders.
 
-Open orders continue to run when you rotate the key that created them. Another app's order returns `404 ORDER_NOT_FOUND`.
+Open orders continue to run when you rotate the key that created them. Signing or cancelling another app's order returns `404 ORDER_NOT_FOUND`; listing with another app's **`orderId`** or **`appId`** returns an empty list (`{ orders: [] }`).
 
 ## Order values
 
@@ -152,7 +152,8 @@ Schema validation errors return only **`message`**. Examples are a missing field
 
 | `errorCode` | Status | Endpoints | When |
 | --- | --- | --- | --- |
-| `INVALID_REQUEST_PARAMS` | 400 | Create, sign | One of these:<br />• `expiresAt` is outside 15 minutes to 30 days.<br />• The origin and destination currency are the same.<br />• The prices don't match `type`. A `limit` needs `limitPrice`, a `stop` needs `stopPrice` and no `limitPrice`, and an `oco` needs both.<br />• Sponsorship options are set without `subsidizeFees`.<br />• On a `limit` or `oco` order, `limitPrice` and `amount` give a zero minimum output.<br />• `fundingMethod` is `transfer` and `fundingTime` is `trigger`.<br />• A sign request has no signature. |
+| `INVALID_REQUEST_PARAMS` | 400 | Create, sign, list | One of these:<br />• `expiresAt` is outside 15 minutes to 30 days.<br />• The origin and destination currency are the same.<br />• The prices don't match `type`. A `limit` needs `limitPrice`, a `stop` needs `stopPrice` and no `limitPrice`, and an `oco` needs both.<br />• Sponsorship options are set without `subsidizeFees`.<br />• On a `limit` or `oco` order, `limitPrice` and `amount` give a zero minimum output.<br />• `fundingMethod` is `transfer` and `fundingTime` is `trigger`.<br />• A sign request has no signature.<br />• On list: an unknown filter key or enum value (`status`, `outcome`, `type`, `side`), an invalid chain id, malformed `filters` JSON, `null` mixed with other values in an array, more than 20 `filters` groups or 4,096 characters, more than 50 distinct values for one filter, an inverted `limitPrice` or timestamp range, or a `continuation` cursor from another `sortBy`. |
+| `QUERY_TIMEOUT` | 400 | List | The list query exceeded the 3-second time budget. The endpoint never returns a partial page. Narrow the query with `user`, `status`, a chain filter, or a time range. |
 | `INVALID_ADDRESS` | 400 | Create | `user` or `refundTo` isn't a valid address on `originChainId`. Or `recipient` isn't a valid address on `destinationChainId`. `recipient` defaults to `user`, so set it when the destination is on a non-EVM chain. |
 | `UNSUPPORTED_CURRENCY` | 400 | Create | One of these:<br />• The target is the native currency.<br />• Solvers don't support a buy's target.<br />• A sell's target isn't a token on its chain.<br />• The stablecoin side isn't an accepted stablecoin: the destination currency on a sell, or the origin currency on a buy.<br />• The token charges a fee on transfer.<br />• The token is restricted, and your app isn't enabled for it.<br />• The order allows partial fills, and its currency doesn't support them. |
 | `UNSUPPORTED_ROUTE` | 400 | Create | One of these:<br />• The funding method can't fund the origin currency. A pull needs an ERC-20 on an EVM chain with Permit2. A transfer needs an EVM chain or Solana.<br />• The origin chain doesn't support a swap of a token that solvers don't support.<br />• The Relay platform blocks the route on the origin chain. |
@@ -182,3 +183,7 @@ Schema validation errors return only **`message`**. Examples are a missing field
 | Token pairs with `open` or `processing` orders per wallet | 50 |
 | `Idempotency-Key` | 1–255 characters, per app, never expires |
 | `clientOrderId` | 1–128 characters, one time per app |
+| List page size (`limit`) | 1–100 (default 20) |
+| Distinct values per list filter | 50 per field, counting top-level parameters and `filters` together |
+| List `filters` parameter | At most 20 groups and 4,096 characters |
+| List query timeout | 3 seconds (`400 QUERY_TIMEOUT`, never a partial page) |
