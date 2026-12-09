@@ -1,7 +1,11 @@
 ---
 title: "List Orders"
-description: "List your app's limit orders, or read one order by id."
+description: "Filter, sort, and page your app's limit orders, or read one order by id."
 openapi: "/limit-orders/orders-openapi.json GET /orders"
 playground: "simple"
 hidden: true
 ---
+
+**`orderId`** matches the order's **`id`**, not a protocol order id. Queries with **`orderId`** always return each order's current state; other list queries can lag slightly behind writes.
+
+A query that exceeds the 3-second time budget returns `400 QUERY_TIMEOUT` instead of a partial page. Narrow the query with **`user`**, **`status`**, a chain filter, or a time range.
