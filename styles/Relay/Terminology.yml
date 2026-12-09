@@ -15,6 +15,7 @@ swap:
   'crosschain': 'cross-chain'
   'Crosschain': 'Cross-chain'
   'samechain': 'same-chain'
+  'Samechain': 'Same-chain'
   'Relay Kit': 'RelayKit'
   'Relaykit': 'RelayKit'
   'relaykit': 'RelayKit'
