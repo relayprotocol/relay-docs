@@ -11,7 +11,7 @@ hidden: true
 
 Limit orders let your users buy or sell a token at a specific **limit price**, either on a single chain or cross-chain. The limit price is all-in: it represents the price of 1 whole unit of the token after Relay's fees, gas, and your app fees. Once the market reaches that price, a solver fills the order.
 
-You can fund orders in two ways. With a Permit2 signature, funds stay in the user's wallet until the order is ready to fill. With a transfer, the user sends funds upfront to a dedicated deposit address. For supported tokens, you can also enable partial fills so large orders execute across multiple transactions.
+You can fund orders in two ways. With a Permit2 signature, funds stay in the user's wallet until the order is ready to fill. With a transfer, the user sends funds upfront to a dedicated deposit address. For supported tokens, you can also enable partial fills so large orders can execute across multiple fills.
 
 The Orders API supports three order types: limit orders (the focus of this guide), stop orders (which execute at market price once a stop price is reached), and one-cancels-the-other (OCO) orders (which pair a limit price and a stop price on the same balance).
 
@@ -182,7 +182,7 @@ Orders expire between 15 minutes and 30 days from creation, controlled by **`exp
     | **fundingMethod** | `permit` (default) or `transfer`. See [Funding](#funding). | ❌ |
     | **fundingTime** | `trigger` or `create`. Defaults to `trigger` for permits and `create` for transfers. | ❌ |
     | **maxPriceImpact** | Maximum allowed price impact for a fill. If exceeded, the fill does not start and the order stays `processing` to retry later. | ❌ |
-    | **allowPartialFills** | Set to `true` to allow the order to fill across multiple transactions. Otherwise it fills all at once or not at all. See [Partial fills](#partial-fills). | ❌ |
+    | **allowPartialFills** | Set to `true` to allow the order to execute across multiple fills. Otherwise it completes in a single fill or not at all. See [Partial fills](#partial-fills). | ❌ |
     | **recipient**, **refundTo** | Destination recipient address and origin refund/reversal address. Both default to `user`. `refundTo` cannot be changed after creation. | ❌ |
     | **clientOrderId** | Your own unique identifier for the order (1–128 characters). Cannot be reused across orders. | ❌ |
     | **Idempotency-Key** header (**idempotencyKey** in the SDK) | Makes retrying order creation safe (see Optimize). | ❌ |
@@ -316,7 +316,7 @@ Orders expire between 15 minutes and 30 days from creation, controlled by **`exp
 
     ### Partial fills
 
-    By default, orders fill completely in a single transaction or not at all. Setting `allowPartialFills: true` allows an order to fill across multiple transactions, with every fill on a limit order executing at **`limitPrice`** or better.
+    By default, orders execute in a single fill or not at all. Setting `allowPartialFills: true` lets an order execute across multiple fills, with each fill on a limit order at **`limitPrice`** or better.
 
     Partial fills are only available for currencies with sufficient liquidity, and `POST /orders` rejects `allowPartialFills: true` on other currencies. There is no fixed minimum fill size: the Relay platform sizes each fill to what can execute at the limit price, and each fill pays its own fees and gas. If a leftover remainder costs more to fill than it is worth, the deposit address returns it to **`refundTo`** and the order closes.
 
@@ -579,7 +579,7 @@ Orders expire between 15 minutes and 30 days from creation, controlled by **`exp
 
     | `outcome` | Description |
     | --- | --- |
-    | `filled` | The order filled. With partial fills enabled, it filled across one or more transactions and the deposit address returned any unfillable remainder. |
+    | `filled` | The order filled. With partial fills enabled, it completed across one or more fills and the deposit address returned any unfillable remainder. |
     | `cancelled` | Cancelled by you (`cancellationReason: "requested"`) or by the Relay platform (`cancellationReason: "access_revoked"` if your app lost limit-order access). |
     | `expired` | **`expiresAt`** passed before the order filled, or before the user signed or funded it. |
 
