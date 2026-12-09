@@ -3,6 +3,16 @@ title: "API Changelog"
 description: "Record of breaking changes, deprecations, and notable additions to the Relay API"
 ---
 
+## 2026-12-08 — `request.failure.updated` event for webhooks and WebSockets
+
+**Added** — Webhooks and WebSockets: a new event, `request.failure.updated`, is now emitted when a persisted failure diagnostic (`failReason`, `refundFailReason`, or `revertReason`) for a request becomes available, changes, or is cleared — including after the request has already entered `failure`. Its envelope and `data` payload match `request.status.updated` exactly; only the top-level `event` name differs.
+
+Subscribe over WebSocket with the same required `id` filter used for `request.status.updated`. For webhooks, configure **Request failure updates** under your App’s **Advanced → Webhooks** settings in the Dashboard; see [webhook setup](/references/api/api_guides/webhooks#configuring-a-webhook).
+
+Missing values, `null`, and `"N/A"` are treated as equivalent for change detection, and multiple diagnostic changes in a single write produce a single event. Delivery and WebSocket publication are deduplicated independently per event type and endpoint; integrations should not depend on ordering between `request.status.updated` and `request.failure.updated`.
+
+The new event does not repeat deposit-address fill or refund callbacks. Existing status-webhook subscriptions do not automatically include the new event. See [Webhooks — Failure updates](/references/api/api_guides/webhooks#failure-updates) and [Websockets — Events](/references/api/api_guides/websockets#events).
+
 ## 2026-12-08 — `MANUAL_REFUND_REQUIRED` renamed to `MANUAL_ACTION_REQUIRED` on v3
 
 **Breaking** — `GET /intents/status/v3`, `GET /requests/v3`, and the `request.status.updated` [webhook](/references/api/api_guides/webhooks) / [websocket](/references/api/api_guides/websockets) event: the `refundFailReason` value `MANUAL_REFUND_REQUIRED` is now returned as **`MANUAL_ACTION_REQUIRED`**. The meaning is unchanged: the refund could not run automatically and recovery needs manual action. The old name read as a promise that Relay would send a refund, but recovery can instead need the depositor to act; for example, after `failReason: BLOCKED_WALLET` the depositor address can [withdraw](/references/protocol/guides/withdrawals) the funds. If your code matches `MANUAL_REFUND_REQUIRED`, match `MANUAL_ACTION_REQUIRED` as well. The `refundFailReason` filter on `GET /requests/v3` accepts both names. `GET /intents/status`, `GET /intents/status/v2`, and `GET /requests/v2` keep returning `MANUAL_REFUND_REQUIRED`. See [Handling Execution Errors](/references/api/api_core_concepts/execution-errors#refund-errors).

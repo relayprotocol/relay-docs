@@ -29,9 +29,12 @@ Refer to the guide below on how to integrate the websocket into your application
 
 ### **Events**
 
-| **Event**                | **Tags** | **Event Description**                    |
-| ------------------------ | -------- | ---------------------------------------- |
-| `request.status.updated` | `id`     | Triggered status of the request changes. |
+| **Event** | **Tags** | **Event Description** |
+| --------- | -------- | --------------------- |
+| `request.status.updated` | `id` | Triggered when the status of a request changes. |
+| `request.failure.updated` | `id` | Triggered when a persisted failure diagnostic (`failReason`, `refundFailReason`, or `revertReason`) for a request becomes available, changes, or is cleared, including after the request has already failed. |
+
+Both events require an `id` filter naming one request ID (or an array of request IDs). The payload envelope matches between them — only the top-level `event` name differs — so an integration that already handles `request.status.updated` can treat `request.failure.updated` identically after dispatching on `event`. Subscribe to both when you want lifecycle updates and newly available diagnostics; deduplication is independent per event type, and the two event types are not ordered against each other.
 
 ## **Authentication**
 
@@ -45,7 +48,7 @@ const wss = new ws(`wss://ws.relay.link?apiKey=${YOUR_API_KEY}`);
 
 **Without an API key** — Relay accepts the connection at the lowest tier, with limits counted per IP address: 5 concurrent connections and 5 subscriptions per connection. An unknown or invalid key is not rejected; Relay treats the connection as keyless.
 
-**What a subscription can see** — Every `request.status.updated` subscription must name the request `id` it wants. Anyone who knows a request id can follow its status, with or without an API key. The request id, not the API key, is what scopes a subscription, so treat status events as visible to anyone holding the id and do not rely on the key to keep them private.
+**What a subscription can see** — Every `request.status.updated` or `request.failure.updated` subscription must name the request `id` it wants. Anyone who knows a request id can follow its status, with or without an API key. The request id, not the API key, is what scopes a subscription, so treat status events as visible to anyone holding the id and do not rely on the key to keep them private.
 
 <Warning>
 **The websocket server needs to restart to deploy updates**
@@ -70,7 +73,7 @@ Before sending any messages over the Websocket, wait for a ready message back fr
 
 ### **Subscribing with Filters**
 
-Below is an example on how to subscribe to a websocket using filters.
+Send a separate subscription message for each event you want to receive, using the same request ID. The following example subscribes to status updates; to receive failure diagnostics as well, send it again with `event` set to `request.failure.updated`.
 
 <CodeGroup>
 ```json Subscribe
