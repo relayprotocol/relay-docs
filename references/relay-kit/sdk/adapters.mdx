@@ -9,7 +9,7 @@ An adapter is a function that takes parameters and returns an object that adhere
 
 | Property                   | Description                                                                                     | Required |
 | -------------------------- | ----------------------------------------------------------------------------------------------- | -------- |
-| **vmType**                    | A string representing a supported vmType (`evm`  `svm`  `bvm`  `tvm` `lvm` `tonvm`)                                                   | ✅       |
+| **vmType**                    | A string representing a supported vmType (`evm` `svm` `bvm` `tvm` `lvm` `tonvm` `xrpvm`)                                                   | ✅       |
 | **getChainId**                | An async function that returns a chain id                                                                                              | ✅       |
 | **handleSignMessageStep**     | An async function that given a signature step item and a step generates a signature                                                                                              | ✅       |
 | **handleSendTransactionStep** | An async function that given a chain id, a transaction step item and a step returns a transaction hash                                                                                              | ✅       |
@@ -40,6 +40,8 @@ The following adapters are officially maintained and developed by the Relay team
 [Lighter Adapter](https://github.com/relayprotocol/relay-kit/tree/main/packages/relay-lighter-wallet-adapter): This adapter gives the SDK the ability to deposit to [Lighter](https://lighter.exchange/) from any Relay-supported chain. It owns the full Lighter session lifecycle — resolving the user's Lighter account index, generating an in-memory API key, and registering it via `changeApiKey` on first transfer. Integrators who already run their own Lighter session (backend-provisioned key, wallet-level integration) can pass a pre-built `signerClient` to bypass the bootstrap entirely.
 
 [TON Adapter](https://github.com/relayprotocol/relay-kit/tree/main/packages/relay-ton-wallet-adapter): This adapter gives the SDK the ability to submit transactions on the TON blockchain. The user's key stays in their wallet, so the adapter never signs — you pass a `sendTransaction` callback (for example wrapping Dynamic's TON connector or TonConnect UI) that signs and broadcasts the request, while the adapter handles request building and on-chain confirmation. Confirmation reads use a read-only [`@ton/ton`](https://github.com/ton-org/ton) `TonClient` pointed at the TON chain's `httpRpcUrl` from the Relay client's chain configuration; to use a custom endpoint (e.g. a keyed provider in production), override that chain's `httpRpcUrl` when configuring the SDK client rather than passing it to the adapter. TON support requires the `@ton/core` and `@ton/ton` peer dependencies in addition to `viem` and `@relayprotocol/relay-sdk`.
+
+[XRP Adapter](https://github.com/relayprotocol/relay-kit/tree/main/packages/relay-xrp-wallet-adapter): This adapter gives the SDK the ability to submit native XRP payments on the XRP Ledger (`xrpvm`, chain ID `537724`). You pass a `sendTransaction` callback that signs and submits the unsigned XRPL `Payment` (including the UTF-8 hex-encoded `Memos` order ID required for [XRPL deposits](/references/api/api_core_concepts/step-execution#xrpl-deposit)) and returns the transaction hash, while the adapter handles transaction construction and JSON-RPC confirmation polling. Confirmation polling and `getBalance` use the XRP chain's `httpRpcUrl` from your Relay client configuration by default, or an optional `rpcUrl` passed to `adaptXrpWallet`.
 
 
 ### How can I use an adapter?
@@ -249,6 +251,36 @@ const adaptedWallet = adaptTonWallet(walletAddress, async (request) => {
   const { boc } = await wallet.sendTransaction(request)
   return { boc }
 })
+
+const options = ... // define this based on getQuote options
+
+const quote = await getClient().actions.getQuote(options)
+
+getClient().actions.execute({
+  quote,
+  wallet: adaptedWallet,
+  onProgress: ({ steps, fees, breakdown, currentStep, currentStepItem, txHashes, details }) => {
+    // custom handling
+  },
+  ...
+})
+```
+```typescript XRP
+import { getClient } from "@relayprotocol/relay-sdk"
+import { adaptXrpWallet } from "@relayprotocol/relay-xrp-wallet-adapter"
+
+// The adapter builds the unsigned XRPL Payment (including UTF-8 hex-encoded
+// Memos) and passes it to sendTransaction. Your wallet fills in Fee, Sequence,
+// and LastLedgerSequence, signs and submits it, and returns the tx hash.
+const adaptedWallet = adaptXrpWallet(
+  walletAddress,
+  async (transaction) => {
+    const hash = await wallet.signAndSubmit(transaction)
+    return hash
+  },
+  // Optional: override the XRP chain's httpRpcUrl from Relay client config
+  // { rpcUrl: "https://your-xrpl-rpc.example" }
+)
 
 const options = ... // define this based on getQuote options
 
