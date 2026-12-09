@@ -293,6 +293,56 @@ Submit the deposit transaction returned in the quote. A solver uses its own liqu
 }
 ```
 
+### XRPL deposit
+
+For native XRP origin deposits (chain ID `537724`, `vmType: "xrpvm"`), the `deposit` step returns `data` with the classic depository address (`to`), currency (`"xrp"`), amount in drops (`amount`, where `1 XRP = 1,000,000 drops`), and a `0x`-prefixed 64-hex-character order ID (`memo`). Values in this example are illustrative; always use the `to`, `amount`, and `memo` returned by your quote.
+
+```json
+{
+  "to": "rJBdWA9p5KwBoqSQTyMdg3UHLsJVzGVu5m",
+  "currency": "xrp",
+  "amount": "10000000",
+  "memo": "0xac9eb7a692b10be4817916de9bdebf5275aa0dbc600bd44e2c99e5d54d3019df"
+}
+```
+
+When building the XRPL `Payment` transaction directly from the API, encode **`memo`** into `Memos[0].Memo.MemoData` as the hex representation of its UTF-8 bytes, keeping the `0x` prefix and exact casing. That produces **132 hex characters** (`66` UTF-8 bytes) starting with `3078` (`"0x"` in ASCII).
+
+<Warning>
+Do not strip `0x` and send the raw 32-byte order ID (`64` hex characters) in `MemoData`. Relay decodes `MemoData` as UTF-8 text and drops non-printable or invalid UTF-8 bytes, so raw binary memos are skipped and the deposit stays unmatched.
+</Warning>
+
+Follow these rules when submitting XRPL protocol deposits:
+
+- Put the encoded memo in **`Memos[0].Memo.MemoData`**. Relay reads only the first memo entry (`Memos[0]`). `MemoType` and `MemoFormat` are optional.
+- Do not rely on `DestinationTag` alone. Relay matches XRPL depository deposits on `Memos[0]`, not `DestinationTag`.
+- Do not reuse a `memo` across quotes. Each quote returns a unique order ID (deposit-address quotes omit `memo` and match by address instead).
+
+```typescript
+// Using Node.js Buffer (or xrpl.js `convertStringToHex(step.data.memo)`):
+const memoData = Buffer.from(step.data.memo, "utf8")
+  .toString("hex")
+  .toUpperCase();
+// For the example memo above ("0xac9eb7...d3019df"), memoData is:
+// "307861633965623761363932623130626534383137393136646539626465626635323735616130646263363030626434346532633939653564353464333031396466"
+
+const payment = {
+  TransactionType: "Payment",
+  Account: "WALLET_ADDRESS",
+  Destination: step.data.to,
+  Amount: step.data.amount,
+  Memos: [
+    {
+      Memo: {
+        MemoData: memoData,
+      },
+    },
+  ],
+};
+```
+
+If you use the Relay SDK, [`@relayprotocol/relay-xrp-wallet-adapter`](/references/relay-kit/sdk/adapters) builds and encodes this `Payment` automatically.
+
 ### approve
 
 An approval transaction to approve the transfer of an ERC20 token. Always followed by an additional step (`deposit` or `swap`).
