@@ -1,0 +1,7 @@
+# AGENTS.md §2.10: paragraphs are 2-3 sentences. Flags a fourth sentence end.
+extends: occurrence
+message: "Paragraph has more than 3 sentences; split it (AGENTS.md §2.10)."
+level: suggestion
+scope: paragraph
+max: 3
+token: '[.!?](\s|$)'

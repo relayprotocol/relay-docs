@@ -1,0 +1,8 @@
+# AGENTS.md §2.9: avoid italics, prefer bold. Requires a letter right after the
+# opening asterisk so arithmetic in code blocks (* 60 *) is not matched.
+extends: existence
+message: "Avoid italics; use bold for emphasis (AGENTS.md §2.9)."
+level: suggestion
+scope: raw
+raw:
+  - '(?<![*\w])\*[A-Za-z][^*\n]*[A-Za-z.,)]\*(?!\*)'
