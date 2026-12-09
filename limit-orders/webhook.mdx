@@ -1,11 +1,13 @@
 ---
 title: "Webhook: order.updated"
 sidebarTitle: "order.updated Webhook"
-description: "Receive each new entry in a limit order's history as a signed webhook."
+description: "Receive the new entries in a limit order's history as a signed webhook."
 hidden: true
 ---
 
-Relay posts `order.updated` to every endpoint of the order's app that is enabled and subscribed to the event, once for each new entry in the order's history. Contact the Relay team to set up `order.updated` webhooks for your app; they can't be configured in the Dashboard yet.
+The Relay platform posts `order.updated` when an order's history gets new entries. Entries that the Relay platform writes together arrive in one webhook, so one webhook can have several entries. It posts to every enabled endpoint of the order's app that subscribes to the event.
+
+To set up `order.updated` webhooks for your app, contact the Relay team. You can't set them up in the Dashboard yet.
 
 Shared objects, error codes, and limits are on the [Limit Orders API Reference](/limit-orders/api-reference).
 
@@ -14,26 +16,33 @@ Shared objects, error codes, and limits are on the [Limit Orders API Reference](
 | Field | Description |
 | --- | --- |
 | **event** | `"order.updated"`. |
-| **timestamp** | When Relay sent the webhook, in Unix milliseconds. |
+| **timestamp** | When the Relay platform sent the webhook, in Unix milliseconds. |
 | **data.order** | The full order as it is when the webhook is sent, in the same shape [List orders](/limit-orders/list-orders) returns. |
-| **data.entry** | One new history entry; see below. |
+| **data.entries** | The new history entries, a list in the order the Relay platform wrote them; see below. When a transfer arrives, the list has two entries: the funding and the `open` status. |
 
 ## History entry
 
-Every entry has an `id` that is unique within the order (`event_<n>`), a `createdAt` timestamp, and a `type`:
+Every entry has an **`id`** that is unique within the order, a **`createdAt`** timestamp, and a **`type`**:
 
 | `type` | Other fields | Meaning |
 | --- | --- | --- |
-| `status` | `status`, `outcome` | The order's status changed; `outcome` is set when it closes. |
-| `deposit` | `state`, `recordId` | Relay's pull of the user's funds with the permit. |
-| `fill` | `state`, `recordId` | A fill of the order. |
-| `refund` | `state`, `recordId` | A refund of the pulled funds. |
+| `status` | `status`, `outcome` | The order's status changed; `outcome` is set when it closes. Every order that the user signs or funds has a `status` entry for `open`, also when a transfer funds it. An order cancelled or expired while `pending` goes straight to `closed`. |
+| `funding` | `state`, `recordId` | The funds left the user's wallet for the order: the Permit2 transfer when the Relay platform submitted the permit, or the user's transfer arriving. Shown as "Order funded". |
+| `sweep` | `state`, `recordId` | The order's deposit address moved part of the funds into the [Relay Depository Contract](/references/protocol/overview) for a fill. |
+| `fill` | `state`, `recordId` | A fill of the order. An order that fills in parts has one for each fill. |
+| `refund` | `state`, `recordId` | A refund to `refundTo` of the funds of a fill that didn't go through. |
+| `reversal` | `state` | The order's deposit address returned funds that no fill used to `refundTo`. |
+| `claim` | `state`, `recordId` | Relay Protocol credited the funds of a fill that didn't go through to the user's balance in the Relay Protocol Hub. |
+| `withdrawal` | `state`, `recordId` | The user withdrew a credited balance; see [Programmatic Withdrawals](/references/protocol/guides/withdrawals). |
 
-`state` is `started`, `succeeded`, or `failed`, and `recordId` is the Relay request id, also listed in `order.requestIds`. `claim` and `withdrawal` are reserved types.
+**`state`** is `started`, `succeeded`, or `failed`. **`recordId`** is the Relay request id, which **`order.requestIds`** also lists.
+
+A `reversal` entry has no **`recordId`**. A `funding` entry of an order with a deposit address has none either. Each base-unit amount on the order, such as **`fundedAmount`**, is the total of its entries in the `succeeded` state.
 
 ## Delivery
 
-- Webhooks carry `X-Signature-Timestamp` and `X-Signature-SHA256`, the HMAC-SHA256 of `<timestamp>.<body>` keyed with one of the app's active API keys. Verify against each active key, as for [request webhooks](/references/api/api_guides/webhooks#verification).
-- Relay retries a delivery that times out or gets a non-2xx response, with exponential backoff, so the same entry can reach an endpoint more than once. Entry ids are unique within an order, so deduplicate on the pair of `data.order.id` and `entry.id`.
-- Deliveries can arrive out of order. Order entries by the number in `entry.id`, since entries written together share a `createdAt`, and keep the `data.order` with the latest `updatedAt`.
-- Entries from before an endpoint subscribed aren't sent.
+- Webhooks have the headers `X-Signature-Timestamp` and `X-Signature-SHA256`. The second header is the HMAC-SHA256 of `<timestamp>.<body>`, with one of the app's active API keys as the key. Verify it against each active key, as for [request webhooks](/references/api/api_guides/webhooks#verification).
+- The Relay platform retries a delivery that times out or gets a non-2xx response, with exponential backoff. So the same entry can reach an endpoint more than one time. Entry ids are unique within an order. Remove duplicate entries on the pair of **`data.order.id`** and the entry's **`id`**.
+- The Relay platform doesn't guarantee the order of deliveries. Within one webhook, **`entries`** is in the order the Relay platform wrote them. Treat entry ids as opaque: use them only to remove duplicates.
+- For the order's status, keep the status that is furthest along the lifecycle: `pending`, `open`, `processing`, `requires_action`, then `closed`. A status never moves back, so never replace a status with an earlier one. For the other fields, keep the **`data.order`** with the latest **`updatedAt`**.
+- The Relay platform doesn't send entries from before an endpoint subscribed.

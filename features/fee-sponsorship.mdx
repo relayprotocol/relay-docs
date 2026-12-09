@@ -13,6 +13,10 @@ Fee Sponsorship allows you to cover the destination chain fees for your users' R
 Fee sponsorship covers all destination chain fees (including gas topup amounts), but **not** the origin chain gas fee. Users will still need to pay the gas required to submit their transaction on the origin chain.
 </Note>
 
+<Info>
+Fee Sponsorship does not pin the exchange rate. A sponsored USDC to USDT swap still settles at the market rate, so the user can receive slightly more or less than a 1:1 amount. To pin the rate, use `fixedRate`. To guarantee an exact 1:1 output, combine `fixedRate` with full fee sponsorship, since a fixed rate on its own pins the pre-fee amount and the Relay fee still comes out of it. See [Price Stabilization](/features/price-stabilization#choose-based-on-your-goal).
+</Info>
+
 ## Requirements
 
 Before you can sponsor transactions, you need:
@@ -223,6 +227,23 @@ curl -X POST \
 
 In this example, a user bridges USDC from Solana to Base. The `depositFeePayer` address will cover the Solana transaction fees for the deposit, allowing the user to transact without holding SOL.
 
+#### Rent for temporary accounts
+
+Some Solana-origin swaps create a temporary token account, use it in the deposit, and close it in the same transaction. When the account closes, its rent goes back to **`depositFeePayer`**. If you do not set **`depositFeePayer`**, the user pays this rent and gets it back in the same transaction. Setting **`depositFeePayer`** does not change where refunds for failed swaps go. They still go to the user, or to **`refundTo`** if you set it.
+
+<Warning>
+Set the fee payer in the quote request. Do not change the fee payer after you get the quote. Relay builds the deposit instructions for the address in the quote. If a wallet or sponsorship service changes the fee payer after the quote, the rent still goes to the address in the quote. That is **`depositFeePayer`**, or the user if the quote did not set it. This is true even when that service paid for the temporary account.
+</Warning>
+
+#### Requirements
+
+- **`depositFeePayer`** must sign the deposit transaction, so you must know the address when you request the quote. Sponsorship services that choose the fee payer when they sign, after the quote, are not supported. Use a sponsor wallet that your backend controls.
+- When you set **`depositFeePayer`** and the deposit includes a swap on Solana, Relay routes that swap only through Jupiter and DFlow. This applies even if you set other swap sources. Some tokens can get a different quote or no route.
+
+#### Response fields
+
+The `rent` values in `feeSponsorship` show the destination-chain rent that your App Balance can sponsor. Rent that **`depositFeePayer`** pays in the origin transaction is not in these fields. The sponsor wallet pays it directly on Solana.
+
 ### Solana Sponsorship Summary
 
 | Parameter | Direction | Funding Source | Use Case |
@@ -301,6 +322,7 @@ App-fee payments and revenue-share payments both appear as a single event type, 
 
 ## Related Resources
 
+- [Price Stabilization](/features/price-stabilization) — Fixed rates and fee sponsorship for 1:1 stablecoin conversions
 - [App Fees](/features/app-fees) — Learn how to collect fees from your users
 - [Get Balance Events](/references/api/get-balance-events) — API reference for the balance event history
 - [Get App Fee Balances](/references/api/get-app-fee-balances) — API reference for checking balances
