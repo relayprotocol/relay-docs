@@ -10,7 +10,7 @@ Relay supports bridging USDT to and from Zero / Atlas (chain ID `33003`, `vmType
 ## Requirements
 
 1. **EVM wallet or address** — An Atlas Main account uses its owner key's standard 20-byte EVM address (`0x` followed by 40 hex characters). Any EVM wallet that supports `eth_signTypedData_v4` can sign Atlas transfers without switching networks.
-2. **Opened Atlas account for origin transfers** — Any valid EVM address can receive USDT on Atlas, but bridging out of Atlas requires an existing Atlas account. Quotes from unopened sender addresses return HTTP `400` (`INVALID_ADDRESS`, `"Atlas sender account does not exist"`).
+2. **Active Atlas account for origin transfers** — Any valid EVM address can receive USDT on Atlas, but bridging out of Atlas requires an active Atlas account with trading enabled (Atlas terms accepted). Addresses with no account return HTTP `400` (`INVALID_ADDRESS`, `"Atlas sender account does not exist"`) at quote time. Receiving USDT at a new address creates a pending account that can quote and report a balance, but signing fails because Atlas has no signing key for it until trading is enabled in Atlas.
 3. **Connected wallet for origin transfers** — [Deposit addresses](/features/deposit-addresses) are not supported on Atlas (`depositAddressEnabled: false`). Origin transfers must be signed and submitted from a connected wallet.
 
 ## Atlas-specific API parameters
@@ -117,7 +117,7 @@ curl -X POST 'https://api.atlas.layerzero.network/account/rpc' \
   }'
 ```
 
-For an opened account, `result` contains entries with `assetId: 1` and human-readable decimal strings (`available`, `held`, `total`). For an unopened address, Atlas returns JSON-RPC error `-12015` (`"Unknown account"`).
+For an existing account (active or pending), `result` contains entries with `assetId: 1` and human-readable decimal strings (`available`, `held`, `total`). For an address with no Atlas account, Atlas returns JSON-RPC error `-12015` (`"Unknown account"`).
 
 ## Using the Relay SDK
 
@@ -180,5 +180,5 @@ See [Adapters](/references/relay-kit/sdk/adapters#atlas-adapter-options) for the
 On the [Relay App](https://relay.link/bridge/atlas), Zero / Atlas works with any standard EVM wallet and requires no separate Atlas wallet connector.
 
 - **Bridging into Zero / Atlas** — Select **Zero / Atlas** (`USDT`) as the destination chain, then pick your connected EVM wallet or paste any 20-byte EVM address as the recipient. Funds can arrive at any valid EVM address.
-- **Bridging out of Zero / Atlas** — Origin support on `relay.link` is rolling out alongside the Atlas wallet adapter integration. Once enabled, connect your EVM wallet (no network switch required) and sign the EIP-712 transfer prompt; your address must have an opened Atlas account and deposit addresses are not supported.
+- **Bridging out of Zero / Atlas** — Origin support on `relay.link` is rolling out alongside the Atlas wallet adapter integration. Once enabled, connect your EVM wallet (no network switch required) and sign the EIP-712 transfer prompt; your address must have an active Atlas account with trading enabled (a pending account created by receiving funds cannot send yet) and deposit addresses are not supported.
 - **Tracking transfers** — Check transfer status and links to both chains on [relay.link/transactions](https://relay.link/transactions) and the [Atlas Explorer](https://explorer.atlas.layerzero.network).

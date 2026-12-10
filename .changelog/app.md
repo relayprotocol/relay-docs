@@ -24,5 +24,5 @@ of opening the first match directly.
 
 ## 2026-12-08 — Zero / Atlas destination support
 
-**Added** — You can now bridge USDT to Zero / Atlas on [relay.link/bridge/atlas](https://relay.link/bridge/atlas). Connect any standard EVM wallet or paste a 20-byte EVM address as the recipient; funds can arrive at any valid EVM address, and sending out of Atlas requires an opened Atlas account.
+**Added** — You can now bridge USDT to Zero / Atlas on [relay.link/bridge/atlas](https://relay.link/bridge/atlas). Connect any standard EVM wallet or paste a 20-byte EVM address as the recipient; funds can arrive at any valid EVM address, while sending out of Atlas requires an active Atlas account with trading enabled in Atlas.
 
