@@ -1,8 +1,9 @@
 # AGENTS.md §5 terminology, mechanical rows only. Prose scope: Vale skips
 # code blocks, inline code, URLs and frontmatter, so wire fields and headers are safe.
 # Inside Mintlify components Vale reads raw text, so the lowercase rows skip a
-# match joined to a hyphen, slash, @, dot, #, ? or underscore: package names
-# (relay-sdk), URL paths (/relay-kit/sdk/) and anchors stay unflagged.
+# match joined to a hyphen, slash, @, #, ?, =, underscore, or a dot or ? that
+# more text follows: package names (relay-sdk), URL paths (/relay-kit/sdk/),
+# query strings and anchors stay unflagged, and sentence endings still match.
 extends: substitution
 message: "Use '%s' instead of '%s' (AGENTS.md §5)."
 level: warning
@@ -21,12 +22,12 @@ swap:
   'Samechain': 'Same-chain'
   'Relay Kit': 'RelayKit'
   'Relaykit': 'RelayKit'
-  '(?<![-/@.#_])\brelaykit\b(?![-/.?#_])': 'RelayKit'
+  '(?<![-/@.#_?=])\brelaykit\b(?![-/#_=])(?![.?]\S)': 'RelayKit'
   'Relay kit': 'RelayKit'
-  '(?<![-/@.#_])\bethereum\b(?![-/.?#_])': 'Ethereum'
-  '(?<![-/@.#_])\barbitrum\b(?![-/.?#_])': 'Arbitrum'
-  '(?<![-/@.#_])\bsolana\b(?![-/.?#_])': 'Solana'
-  '(?<![-/@.#_])\bbitcoin\b(?![-/.?#_])': 'Bitcoin'
-  '(?<![-/@.#_])\btron\b(?![-/.?#_])': 'Tron'
+  '(?<![-/@.#_?=])\bethereum\b(?![-/#_=])(?![.?]\S)': 'Ethereum'
+  '(?<![-/@.#_?=])\barbitrum\b(?![-/#_=])(?![.?]\S)': 'Arbitrum'
+  '(?<![-/@.#_?=])\bsolana\b(?![-/#_=])(?![.?]\S)': 'Solana'
+  '(?<![-/@.#_?=])\bbitcoin\b(?![-/#_=])(?![.?]\S)': 'Bitcoin'
+  '(?<![-/@.#_?=])\btron\b(?![-/#_=])(?![.?]\S)': 'Tron'
   'Sdk': 'SDK'
-  '(?<![-/@.#_])\bsdk\b(?![-/.?#_])': 'SDK'
+  '(?<![-/@.#_?=])\bsdk\b(?![-/#_=])(?![.?]\S)': 'SDK'
