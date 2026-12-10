@@ -147,6 +147,20 @@ Parameter tables are the dominant structured element on reference pages.
 
 Keep paragraphs to **2–3 sentences max**. If a paragraph runs longer, split it or convert the tail into a bullet list / callout. This rule applies to every in-scope page type.
 
+### 2.11 Automated style checks
+
+Mintlify's Vale check (`Mintlify Validation - vale-spellcheck`) lints the MDX lines each PR changes. It reads `.vale.ini` at the repo root and warns without blocking the merge. Rules live in `styles/Relay/`, one YAML file per rule, and accepted spellings live in `styles/config/vocabularies/Relay/accept.txt`.
+
+To add a rule:
+
+1. Pick a rule from this guide that a pattern can check, such as a term swap, a banned phrase, or a heading level. Leave judgment calls to review.
+2. Copy the closest existing rule into a new file in `styles/Relay/`: `Terminology.yml` for a swap, `RelayNetwork.yml` for a banned phrase, `Headings.yml` for a structure check.
+3. Start the file with a comment that names the section of this guide it enforces, and cite the same section in `message`.
+4. Set `level: suggestion`. Raise it to `warning` once a full-repo run shows no false positives.
+5. Run `vale $(git ls-files '*.mdx')` locally and check every new alert before you open the PR.
+
+To accept a word the spell check flags, add one line to `accept.txt`. Entries are case-sensitive regular expressions, and an entry also exempts that word from `Terminology.yml`, so never add a word that appears in a swap key.
+
 ---
 
 ## 3. Per-page-type profiles

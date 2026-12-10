@@ -1,8 +1,11 @@
 # Vale.Spelling with the misspellings Relay.Terminology already corrects left
 # out, so each one gets a single alert that names the replacement.
+# camelCase words are parameter, field or function names. Inside Mintlify
+# components Vale reads raw text and TokenIgnores do not apply, so filter them here.
 extends: spelling
 message: "Did you really mean '%s'?"
 level: error
 filters:
   - '[Cc]rosschain'
   - '[Ss]amechain'
+  - '[a-z]+[A-Z][A-Za-z0-9]*'
