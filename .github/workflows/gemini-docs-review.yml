@@ -86,8 +86,8 @@ jobs:
             Review only the changed lines, against these checks:
             1. The profile for each file's page type (AGENTS.md 1.1 and section 3) and the global rules in section 2: heading depth, paragraph length, callout length and content, link format, emphasis, and code block language tags.
             2. Terminology (section 5) and positioning (1.2).
-            3. Internal links: every root-relative link on a changed line must point to a file that exists in the repository (path plus .mdx), and an anchor must match a heading in that file. Use the file tools to check.
-            4. The change-type playbooks (section 4): a deprecation needs the Warning callout and the Deprecated nav group, a behavior change needs an entry in references/api/changelog.mdx, and changelog.mdx is never edited by hand.
+            3. Internal links: every root-relative link on a changed line must resolve to a page. A link resolves when the path plus .mdx exists in the repository, or when it matches a redirect "source" in docs.json, in which case use its "destination". An anchor must match a heading in the resolved page. Use the file tools to check.
+            4. The change-type playbooks (section 4): a deprecation needs the Warning callout and the Deprecated nav group, a breaking or behavior change needs an entry in the changed product's changelog source listed in 4.2 (API, RelayKit, App, Dashboard or Protocol), and changelog.mdx is never edited by hand.
             5. A changed claim about behavior (fees, timing, limits, refunds, defaults, errors) that contradicts another page in this repository. Give both locations. Do not judge product behavior you cannot see in the repository.
 
             Skip unchanged lines, personal preference, and anything AGENTS.md does not cover. Vale already checks spelling and term casing, so skip those.
@@ -97,15 +97,19 @@ jobs:
             - Otherwise, a numbered list, most important first, at most 10 items. Each item gives `path:line`, the AGENTS.md section, what is wrong in one sentence, and the smallest fix.
 
       - name: Post or update the review comment
-        if: steps.gemini.outcome == 'success'
+        if: steps.gemini.outcome == 'success' || steps.diff.outputs.empty == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
           REVIEW: ${{ steps.gemini.outputs.summary }}
+          EMPTY: ${{ steps.diff.outputs.empty }}
         run: |
           set -euo pipefail
+          if [ "$EMPTY" = "true" ]; then
+            REVIEW="Nothing to review: this PR changes only the generated changelog.mdx."
+          fi
           if [ -z "$REVIEW" ]; then
             echo "::error::Gemini returned no review."
             exit 1
@@ -116,6 +120,6 @@ jobs:
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | tail -n 1)"
           if [ -n "$id" ]; then
             gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" > /dev/null
-          else
+          elif [ "$EMPTY" != "true" ]; then
             gh pr comment "$PR" --repo "$REPO" --body "$body"
           fi
