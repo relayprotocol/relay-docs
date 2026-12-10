@@ -1,0 +1,8 @@
+# Vale.Spelling with the misspellings Relay.Terminology already corrects left
+# out, so each one gets a single alert that names the replacement.
+extends: spelling
+message: "Did you really mean '%s'?"
+level: error
+filters:
+  - '[Cc]rosschain'
+  - '[Ss]amechain'
