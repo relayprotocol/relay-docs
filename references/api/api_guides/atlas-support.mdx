@@ -1,0 +1,184 @@
+---
+title: "Zero / Atlas Support"
+description: "Bridge USDT to and from Zero / Atlas using the Relay API, SDK wallet adapter, or Relay App"
+---
+
+import QuoteAuthCallout from "/snippets/QuoteAuthCallout.mdx";
+
+Relay supports bridging USDT to and from Zero / Atlas (chain ID `33003`, `vmType: "atlasvm"`) across Relay-supported chains. You can bridge into Zero / Atlas today on the [Relay App](https://relay.link/bridge/atlas), or integrate transfers into your application through the Relay API and Relay SDK.
+
+## Requirements
+
+1. **EVM wallet or address** — An Atlas Main account uses its owner key's standard 20-byte EVM address (`0x` followed by 40 hex characters). Any EVM wallet that supports `eth_signTypedData_v4` can sign Atlas transfers without switching networks.
+2. **Opened Atlas account for origin transfers** — Any valid EVM address can receive USDT on Atlas, but bridging out of Atlas requires an existing Atlas account. Quotes from unopened sender addresses return HTTP `400` (`INVALID_ADDRESS`, `"Atlas sender account does not exist"`).
+3. **Connected wallet for origin transfers** — [Deposit addresses](/features/deposit-addresses) are not supported on Atlas (`depositAddressEnabled: false`). Origin transfers must be signed and submitted from a connected wallet.
+
+## Atlas-specific API parameters
+
+Pass the parameters below to [`POST /quote/v3`](/references/api/get-quote-v3) alongside the standard quote parameters.
+
+| Property | Value | Description |
+| --- | --- | --- |
+| **originChainId** / **destinationChainId** | `33003` | Zero / Atlas chain ID (`vmType: "atlasvm"`). Use **`destinationChainId`** to bridge into Atlas and **`originChainId`** to bridge out. |
+| **originCurrency** / **destinationCurrency** | `"1"` | Native Atlas USDT (asset ID `1`, `8` decimals in Relay quotes and the Atlas ledger). |
+| **user** / **recipient** | `0x...` EVM address | Standard 20-byte EVM address of the Atlas Main account. |
+
+USDT is currently the only supported currency on Atlas, and same-chain swaps on Atlas are disabled. Query [`GET /chains`](/references/api/get-chains) for current currency metadata and the canonical Atlas depository address.
+
+## How to bridge into Atlas
+
+Bridging into Atlas from an EVM or other supported origin returns standard origin deposit steps and requires no Atlas-side signing. Once the origin deposit settles, a solver delivers USDT to **`recipient`** on Atlas.
+
+<QuoteAuthCallout />
+
+```bash
+curl 'https://api.relay.link/quote/v3' \
+  -H 'x-api-key: YOUR_API_KEY' \
+  -H 'content-type: application/json' \
+  -d '{
+    "user": "WALLET_ADDRESS",
+    "recipient": "RECIPIENT_ADDRESS",
+    "originChainId": 8453,
+    "destinationChainId": 33003,
+    "originCurrency": "0x0000000000000000000000000000000000000000",
+    "destinationCurrency": "1",
+    "tradeType": "EXACT_INPUT",
+    "amount": "100000000000000000"
+  }'
+```
+
+Execute the returned steps using the standard [step execution](/references/api/api_core_concepts/step-execution) flow.
+
+## How to bridge out of Atlas
+
+<Tip>
+If you are integrating with the Relay SDK, [`@relayprotocol/relay-atlas-wallet-adapter`](/references/relay-kit/sdk/adapters) handles nonce lookup, EIP-712 signing, binary encoding, submission, and receipt polling automatically.
+</Tip>
+
+Request a quote with **`originChainId`** set to `33003` and **`originCurrency`** set to `"1"`. Specify **`amount`** in Atlas USDT base units (`8` decimals, so `10 USDT` is `"1000000000"`).
+
+```bash
+curl 'https://api.relay.link/quote/v3' \
+  -H 'x-api-key: YOUR_API_KEY' \
+  -H 'content-type: application/json' \
+  -d '{
+    "user": "WALLET_ADDRESS",
+    "recipient": "RECIPIENT_ADDRESS",
+    "originChainId": 33003,
+    "destinationChainId": 8453,
+    "originCurrency": "1",
+    "destinationCurrency": "0x0000000000000000000000000000000000000000",
+    "tradeType": "EXACT_INPUT",
+    "amount": "1000000000"
+  }'
+```
+
+The quote returns a `deposit` transaction step containing `data.atlasRawTransfer`. The fields inside `data.atlasRawTransfer` are listed below.
+
+| Property | Description |
+| --- | --- |
+| **fromAccountAddress** | Sender's 20-byte Atlas Main account address. Must match the signing EVM wallet. |
+| **toAccountAddress** | Relay's Atlas depository account address. Always use the value returned by the quote or [`GET /chains`](/references/api/get-chains). |
+| **assetId** | Numeric Atlas asset identifier (`1` for USDT). |
+| **assetDecimals** | Ledger decimal precision (`8` for USDT). Signed EIP-712 amounts are scaled to 12 decimals (`amount * 10^(12 - assetDecimals)`). |
+| **amount** | Transfer amount in `assetDecimals` base units. |
+| **memo** | 64-byte hex memo correlating the transfer with the Relay order. |
+| **atlasChainId** | Atlas signing chain ID (`33003` on mainnet). |
+| **domain** | EIP-712 domain parameters (`name`, `version`, `chainId`, `salt`). Replace `domain.chainId` with the wallet's active EVM chain ID when signing. |
+| **endpoint** | Atlas sequencer JSON-RPC URL (`https://api.atlas.layerzero.network/seq/tx`). |
+| **method** | JSON-RPC submission method (`atlas.sendRawTransaction`). |
+| **signing.maxExpirySeconds** | Maximum signature validity window accepted by Atlas (`1209600`, or 14 days). |
+
+### Signing, submission, and confirmation
+
+When executing `atlasRawTransfer` directly without the SDK adapter, complete these steps in order:
+
+1. **Fetch the owner nonce** — Send a JSON-RPC `atlas.getKeys` request with `{ "accountAddress": fromAccountAddress }` to `/account/rpc` on the same origin as `endpoint` (`https://api.atlas.layerzero.network/account/rpc`), then set `gapless_nonce = BigInt(ownerKeyNonce) + 1n`.
+2. **Sign the EIP-712 transfer** — Build the `AtlasTransaction` typed data using the wallet's active EVM chain ID as `domain.chainId`, compute `txId = hashTypedData(typedData)`, and sign with `eth_signTypedData_v4`. See the [Atlas authentication spec](https://docs.atlas.layerzero.network/api/authentication) or `getAtlasTypedData` in [`@relayprotocol/relay-atlas-wallet-adapter`](https://github.com/relayprotocol/relay-kit/tree/main/packages/relay-atlas-wallet-adapter) for the exact schema.
+3. **Encode and submit** — Normalize high-`s` signatures (`s > secp256k1_n / 2`, flipping `v`), encode the binary envelope with `amount` scaled to 12 decimals and `domainChainId` included, and submit `[rawTx]` to `endpoint` via `atlas.sendRawTransaction`.
+4. **Confirm commitment** — Poll `atlas.getTransactionReceipt` (`{ "txId": txId }`) at `/account/rpc` until `result.status === "committed"`, then track the Relay fill through [`GET /intents/status/v3`](/references/api/get-intents-status-v3).
+
+<Warning>
+Atlas enforces gapless nonces. If submission returns a network error, unreadable response, or unknown-outcome JSON-RPC error code (`-10010` or `-32603`), poll `atlas.getTransactionReceipt` for `txId` instead of signing a new transfer with a fresh nonce.
+</Warning>
+
+### Checking Atlas balances
+
+Query `atlas.getBalances` on `https://api.atlas.layerzero.network/account/rpc` to read an account's available USDT balance:
+
+```bash
+curl -X POST 'https://api.atlas.layerzero.network/account/rpc' \
+  -H 'content-type: application/json' \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "atlas.getBalances",
+    "params": { "accountAddress": "WALLET_ADDRESS" }
+  }'
+```
+
+For an opened account, `result` contains entries with `assetId: 1` and human-readable decimal strings (`available`, `held`, `total`). For an unopened address, Atlas returns JSON-RPC error `-12015` (`"Unknown account"`).
+
+## Using the Relay SDK
+
+Install the Atlas wallet adapter alongside `@relayprotocol/relay-sdk` (`>=9.2.0`) and `viem` (`>=2.26.0`):
+
+```bash
+yarn add @relayprotocol/relay-atlas-wallet-adapter @relayprotocol/relay-sdk viem
+```
+
+Wrap your viem `WalletClient` with `adaptAtlasWallet` and pass the adapted wallet to `execute`:
+
+```typescript
+import { getClient } from "@relayprotocol/relay-sdk";
+import { adaptAtlasWallet } from "@relayprotocol/relay-atlas-wallet-adapter";
+import { createWalletClient, custom } from "viem";
+import { mainnet } from "viem/chains";
+
+// 1. Wrap any viem WalletClient; the wallet stays on its active EVM chain
+const walletClient = createWalletClient({
+  chain: mainnet,
+  transport: custom(window.ethereum!),
+});
+
+const adaptedWallet = adaptAtlasWallet(walletClient, {
+  expirySeconds: 86_400, // optional, default 24h (capped at 14 days)
+  pollIntervalMs: 1_000, // optional, default 1s
+  timeoutMs: 120_000,    // optional, default 2m
+});
+
+// 2. Request a quote out of Zero / Atlas (chain ID 33003, USDT asset "1")
+const quote = await getClient().actions.getQuote({
+  user: "WALLET_ADDRESS",
+  recipient: "RECIPIENT_ADDRESS",
+  chainId: 33003,
+  toChainId: 8453,
+  currency: "1",
+  toCurrency: "0x0000000000000000000000000000000000000000",
+  amount: "1000000000",
+  tradeType: "EXACT_INPUT",
+});
+
+// 3. Execute the transfer
+await getClient().actions.execute({
+  quote,
+  wallet: adaptedWallet,
+});
+```
+
+See [Adapters](/references/relay-kit/sdk/adapters#atlas-adapter-options) for the full `AtlasWalletOptions` table. The adapter also exports `ATLAS_CHAIN_ID` (`33003`), `getAtlasTypedData`, and `encodeAtlasTransfer`.
+
+### Adapter caveats
+
+- **Main-account owner key only** — The connected wallet address must match `fromAccountAddress`; subaccounts and bound instruction keys are not supported.
+- **No chain switch required** — `switchChain` is a no-op because Atlas accepts EIP-712 signatures made at any EVM chain ID.
+- **Mainnet chain ID** — `getChainId()` always returns `33003`.
+- **Unsupported methods** — `handleSignMessageStep` throws (`Message signing not implemented for Atlas`), and `getBalance` is not implemented on the adapter. If you use `SwapWidget`, attach a `getBalance` implementation backed by `atlas.getBalances` and include `'atlasvm'` in `supportedWalletVMs` once your `@relayprotocol/relay-kit-ui` version enables Atlas origin opt-in.
+
+## Using Zero / Atlas on relay.link
+
+On the [Relay App](https://relay.link/bridge/atlas), Zero / Atlas works with any standard EVM wallet and requires no separate Atlas wallet connector.
+
+- **Bridging into Zero / Atlas** — Select **Zero / Atlas** (`USDT`) as the destination chain, then pick your connected EVM wallet or paste any 20-byte EVM address as the recipient. Funds can arrive at any valid EVM address.
+- **Bridging out of Zero / Atlas** — Origin support on `relay.link` is rolling out alongside the Atlas wallet adapter integration. Once enabled, connect your EVM wallet (no network switch required) and sign the EIP-712 transfer prompt; your address must have an opened Atlas account and deposit addresses are not supported.
+- **Tracking transfers** — Check transfer status and links to both chains on [relay.link/transactions](https://relay.link/transactions) and the [Atlas Explorer](https://explorer.atlas.layerzero.network).
