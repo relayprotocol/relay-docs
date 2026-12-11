@@ -11,7 +11,7 @@ hidden: true
 
 Limit orders let your users buy or sell a token at a specific **limit price**, either on a single chain or cross-chain. The limit price is all-in: it represents the price of 1 whole unit of the token after Relay's fees, gas, and your app fees. Once the market reaches that price, a solver fills the order.
 
-You can fund orders in two ways. With a Permit2 signature, funds stay in the user's wallet until the order is ready to fill. With a transfer, the user sends funds upfront to a dedicated deposit address. For supported tokens, you can also enable partial fills so large orders can execute across multiple fills.
+You can fund orders in two ways. With a Permit2 signature, funds stay in the user's wallet by default until the order is ready to fill. With a transfer, the user sends funds upfront to a dedicated deposit address. For supported tokens, you can also enable partial fills so large orders can execute across multiple fills.
 
 The Orders API supports three order types: limit orders (the focus of this guide), stop orders (which execute at market price once a stop price is reached), and one-cancels-the-other (OCO) orders (which pair a limit price and a stop price on the same balance).
 
