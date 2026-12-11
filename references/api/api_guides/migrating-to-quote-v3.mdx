@@ -26,11 +26,12 @@ The `v3` endpoint suffix is a platform API version. It does not mean a request u
 
 ## Sunset timeline
 
-The endpoints above are **deprecated as of November 25, 2026**. They keep working, but migrate before they're fully retired on **February 23, 2027**. All six endpoints retire together.
+The endpoints above are **deprecated as of November 25, 2026**. They keep working, but migrate before they're fully retired on **February 23, 2027**. All six endpoints retire together. `POST /quote` and `POST /quote/v2` requests without an API key are **throttled from December 11, 2026**.
 
 | Date | What changes |
 | --- | --- |
 | **Nov 25, 2026** | The retiring endpoints are deprecated; `/quote/v3`, `/execute/permits/v2`, and `/intents/status/v3` are the recommended versions. The old endpoints keep working. |
+| **Dec 11, 2026** | Relay throttles `POST /quote` and `POST /quote/v2` requests sent without an API key. Requests over the limit receive `429` with `errorCode: "RATE_LIMITED"`. Requests with an API key keep their current limits. |
 | **Jan 9, 2027 onward** | Relay reduces the rate limits of the retiring endpoints in stages; requests over the limit receive `429`. The successors are not affected. |
 | **Feb 23, 2027** | The retiring endpoints are fully retired — all traffic must be on the successors. |
 
