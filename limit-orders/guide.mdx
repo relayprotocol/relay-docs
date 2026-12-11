@@ -493,7 +493,9 @@ Orders expire between 15 minutes and 30 days from creation, controlled by **`exp
     ```
     </CodeGroup>
 
-    Both return `{ orders, continuation }`. Pass **`continuation`** back to fetch the next page. For live updates, prefer the `order.updated` webhook over polling. If you do poll, checking every 5–10 seconds while the user is viewing the page is plenty.
+    Both return `{ orders, continuation }`. **`limit`** accepts an integer from 1 to 100 (default 20), and passing **`continuation`** back with the same **`sortBy`** fetches the next page. For the full set of filters, grouped **`filters`**, sorting, and query limits, see [List Orders](/limit-orders/list-orders) and the [Limit Orders API Reference](/limit-orders/api-reference).
+
+    Queries by **`orderId`** always return each order's current state, while other list queries can lag slightly behind writes. For live updates, prefer the `order.updated` webhook below over polling. If you do poll, checking every 5–10 seconds while the user is viewing the page is plenty.
 
     ### Webhooks
 
@@ -597,6 +599,8 @@ Orders expire between 15 minutes and 30 days from creation, controlled by **`exp
 
     **`requestIds`** lists the Relay requests that moved funds for the order. Include them when contacting support.
 
+    To look up an order from a transaction hash, find its request ID with [`GET /requests/v3`](/references/api/get-requests) using **`depositTxHash`**, **`fillTxHash`**, or **`refundTxHash`** (pass `includePendingRequests=true` to include in-progress requests), then pass that ID to `getOrders({ requestId })` (`GET /orders?requestId=<requestId>`). Deposit-address funding transfers and reversals do not create a Relay request, so their transaction hashes will not match a **`requestId`**.
+
     <Info>
     **When a fill fails.** Funds remain in the Relay Depository Contract while the Relay platform retries the fill. If retries keep failing, the Relay Depository Contract refunds them to **`refundTo`**, which can happen before **`expiresAt`**.
 
@@ -656,7 +660,7 @@ Orders expire between 15 minutes and 30 days from creation, controlled by **`exp
 
     Send an **`Idempotency-Key`** header (**`idempotencyKey`** in the SDK, 1–255 characters) on every `POST /orders` request. Retrying with the same key and exact request body (including **`expiresAt`**) returns the original order instead of creating a duplicate, while reusing a key with a different body returns `409 IDEMPOTENCY_KEY_REUSED`.
 
-    Use **`clientOrderId`** to attach your own identifier to an order (echoed back as **`order.clientOrderId`**). Duplicate values return `409 CLIENT_ORDER_ID_EXISTS`.
+    Use **`clientOrderId`** to attach your own identifier to an order (echoed back as **`order.clientOrderId`**). Duplicate values return `409 CLIENT_ORDER_ID_EXISTS`. Look up orders by that ID with `getOrders({ clientOrderId })` (`GET /orders?clientOrderId=...`), or use **`filters`** if the ID contains commas or leading or trailing spaces.
 
     For permit-at-trigger orders, keep in mind that balances are checked at creation without being reserved. If the user moves funds or revokes their Permit2 approval, the order waits with **`latestPriceCheck.reason`** set to `insufficient_balance` or `insufficient_allowance`. Surface that status in your UI so they can resolve it before **`expiresAt`**.
 

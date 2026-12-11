@@ -1132,7 +1132,8 @@
             },
             "in": "query",
             "name": "orderId",
-            "required": false
+            "required": false,
+            "description": "The order's `id`. Always returns each order's current state. With a single id, the answer also carries the `status` that the `authorize` step's check polls for. Takes a comma-separated list and matches any of its values; different filters must all match. At most 50 values for one filter, counting `filters` too"
           },
           {
             "schema": {
@@ -1141,7 +1142,7 @@
             "in": "query",
             "name": "appId",
             "required": false,
-            "description": "Only the orders created by this app of the integrator"
+            "description": "Only the orders of this app; the id of another app than the key's lists none"
           },
           {
             "schema": {
@@ -1149,7 +1150,8 @@
             },
             "in": "query",
             "name": "user",
-            "required": false
+            "required": false,
+            "description": "The order's `user`; an EVM address matches in any letter case. Takes a comma-separated list and matches any of its values; different filters must all match. At most 50 values for one filter, counting `filters` too"
           },
           {
             "schema": {
@@ -1158,29 +1160,141 @@
             "in": "query",
             "name": "status",
             "required": false,
-            "description": "Comma-separated order statuses"
+            "description": "The order's status: pending, open, processing, requires_action, closed. Takes a comma-separated list and matches any of its values; different filters must all match. At most 50 values for one filter, counting `filters` too"
           },
           {
             "schema": {
-              "type": "number"
+              "type": "string"
+            },
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "description": "The outcome of a closed order: filled, cancelled, expired. Takes a comma-separated list and matches any of its values; different filters must all match. At most 50 values for one filter, counting `filters` too"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "description": "The order's type: `limit` (`stop` and `oco` when enabled). Takes a comma-separated list and matches any of its values; different filters must all match. At most 50 values for one filter, counting `filters` too"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "side",
+            "required": false,
+            "description": "The order's side: buy, sell. Takes a comma-separated list and matches any of its values; different filters must all match. At most 50 values for one filter, counting `filters` too"
+          },
+          {
+            "schema": {
+              "type": "string"
             },
             "in": "query",
             "name": "originChainId",
-            "required": false
+            "required": false,
+            "description": "The order's `originChainId`. Takes a comma-separated list and matches any of its values; different filters must all match. At most 50 values for one filter, counting `filters` too"
           },
           {
             "schema": {
-              "type": "number"
+              "type": "string"
             },
             "in": "query",
             "name": "destinationChainId",
-            "required": false
+            "required": false,
+            "description": "The order's `destinationChainId`. Takes a comma-separated list and matches any of its values; different filters must all match. At most 50 values for one filter, counting `filters` too"
           },
           {
             "schema": {
-              "type": "number",
+              "type": "string"
+            },
+            "in": "query",
+            "name": "chainId",
+            "required": false,
+            "description": "The order's origin or destination chain. Takes a comma-separated list and matches any of its values; different filters must all match. At most 50 values for one filter, counting `filters` too"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "originCurrency",
+            "required": false,
+            "description": "The order's `originCurrency`; an EVM address matches in any letter case. Takes a comma-separated list and matches any of its values; different filters must all match. At most 50 values for one filter, counting `filters` too"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "destinationCurrency",
+            "required": false,
+            "description": "The order's `destinationCurrency`; an EVM address matches in any letter case. Takes a comma-separated list and matches any of its values; different filters must all match. At most 50 values for one filter, counting `filters` too"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "recipient",
+            "required": false,
+            "description": "The order's `recipient`; an EVM address matches in any letter case. Takes a comma-separated list and matches any of its values; different filters must all match. At most 50 values for one filter, counting `filters` too"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "clientOrderId",
+            "required": false,
+            "description": "The order's `clientOrderId`. Values are split on commas and trimmed; find an id that contains a comma or starts or ends with a space through `filters`. Takes a comma-separated list and matches any of its values; different filters must all match. At most 50 values for one filter, counting `filters` too"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "requestId",
+            "required": false,
+            "description": "A request of the order: the request it was created with, or any request in `requestIds`. Takes a comma-separated list and matches any of its values; different filters must all match. At most 50 values for one filter, counting `filters` too"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)?$"
+            },
+            "in": "query",
+            "name": "limitPriceMin",
+            "required": false,
+            "description": "Orders whose `limitPrice` is at least this, in USD per unit of the target. Pair it with a currency filter: prices of different targets do not compare"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)?$"
+            },
+            "in": "query",
+            "name": "limitPriceMax",
+            "required": false,
+            "description": "Orders whose `limitPrice` is at most this, in USD per unit of the target"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "filters",
+            "required": false,
+            "description": "JSON array of filter groups: the fields of a group must all match, and an order matches when it matches one group. These groups must match together with every other filter. A value is a scalar or an array (any of its values). Prefix a key with `not:` to negate it. A `null` value tests for an empty field, and `not:` with `null` for a field that is set; `null` cannot share an array with other values. Keys: the comma-list filters of this endpoint. At most 20 groups and 4096 characters. Example: [{\"status\":\"open\",\"side\":\"sell\",\"originChainId\":8453},{\"not:clientOrderId\":null,\"not:status\":\"closed\"}]"
+          },
+          {
+            "schema": {
+              "type": "integer",
               "minimum": 1,
-              "maximum": 50,
+              "maximum": 100,
               "default": 20
             },
             "in": "query",
@@ -1193,7 +1307,8 @@
             },
             "in": "query",
             "name": "continuation",
-            "required": false
+            "required": false,
+            "description": "The cursor from the previous page. It works only with the same `sortBy`"
           },
           {
             "schema": {
@@ -1202,7 +1317,7 @@
             "in": "query",
             "name": "startTimestamp",
             "required": false,
-            "description": "Unix seconds; filters on the sortBy field"
+            "description": "Unix seconds, inclusive. Filters `updatedAt` when sortBy=updatedAt, `expiresAt` when sortBy=expiresAt, and `createdAt` otherwise"
           },
           {
             "schema": {
@@ -1211,20 +1326,23 @@
             "in": "query",
             "name": "endTimestamp",
             "required": false,
-            "description": "Unix seconds; filters on the sortBy field"
+            "description": "Unix seconds, inclusive. Filters the same field as `startTimestamp`"
           },
           {
             "schema": {
               "type": "string",
               "enum": [
                 "createdAt",
-                "updatedAt"
+                "updatedAt",
+                "expiresAt",
+                "limitPrice"
               ],
               "default": "createdAt"
             },
             "in": "query",
             "name": "sortBy",
-            "required": false
+            "required": false,
+            "description": "`limitPrice` sorts by the order's `limitPrice`, which compares only between orders with the same target"
           },
           {
             "schema": {
@@ -1232,12 +1350,12 @@
               "enum": [
                 "asc",
                 "desc"
-              ],
-              "default": "desc"
+              ]
             },
             "in": "query",
             "name": "sortDirection",
-            "required": false
+            "required": false,
+            "description": "Default: `desc` for createdAt and updatedAt, `asc` for expiresAt and limitPrice"
           },
           {
             "schema": {
@@ -1917,14 +2035,14 @@
                         "success",
                         "failure"
                       ],
-                      "description": "Only with `orderId`, for the `check` of the `authorize` step: `waiting` until the order is signed, `success` once it is, `failure` when it closed unsigned"
+                      "description": "Only with a single `orderId`, for the `check` of the `authorize` step: `waiting` until the order is signed, `success` once it is, `failure` when it closed unsigned"
                     },
                     "txHashes": {
                       "type": "array",
                       "items": {
                         "type": "string"
                       },
-                      "description": "Only with `orderId`. Always empty: signing an order sends no transaction"
+                      "description": "Only with a single `orderId`. Always empty: signing an order sends no transaction"
                     }
                   }
                 }

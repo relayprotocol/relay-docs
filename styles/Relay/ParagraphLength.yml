@@ -1,0 +1,8 @@
+# AGENTS.md §2.10: paragraphs are 2-3 sentences. Flags a fourth sentence end.
+# Common abbreviations (e.g., i.e., etc., vs., cf., approx.) do not count.
+extends: occurrence
+message: "Paragraph has more than 3 sentences; split it (AGENTS.md §2.10)."
+level: suggestion
+scope: paragraph
+max: 3
+token: '(?<!\be\.g|\bi\.e|\betc|\bvs|\bcf|\bapprox|\bno|\bvol|\bfig)[.!?](?:\s|$)'
