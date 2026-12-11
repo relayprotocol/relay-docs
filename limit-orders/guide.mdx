@@ -11,11 +11,11 @@ hidden: true
 
 Limit orders let your users buy or sell a token at a specific **limit price**, either on a single chain or cross-chain. The limit price is all-in: it represents the price of 1 whole unit of the token after Relay's fees, gas, and your app fees. Once the market reaches that price, a solver fills the order.
 
-You can fund orders in two ways. With a Permit2 signature, funds stay in the user's wallet by default until the order is ready to fill. With a transfer, the user sends funds upfront to a dedicated deposit address. For supported tokens, you can also enable partial fills so large orders can execute across multiple fills.
+You can fund orders with a Permit2 signature (which keeps funds in the user's wallet by default until the order is ready to fill) or with a transfer upfront to a dedicated deposit address. For supported tokens, you can also enable partial fills so large orders can execute across multiple fills.
 
 The Orders API supports three order types: limit orders (the focus of this guide), stop orders (which execute at market price once a stop price is reached), and one-cancels-the-other (OCO) orders (which pair a limit price and a stop price on the same balance).
 
-In this walkthrough, you'll place a cross-chain limit order that sells 0.001 cbBTC on Base for USDG on Robinhood Chain once 1 cbBTC is worth at least $100,000 after fees. You'll create the order, sign it, and track it through to completion. Each step includes both Relay SDK and REST API examples. See the [Limit Orders API Reference](/limit-orders/api-reference) for every endpoint, field, and error code.
+In this walkthrough, you'll place a cross-chain limit order that sells 0.001 cbBTC on Base for USDG on Robinhood Chain once 1 cbBTC is worth at least $100,000 after fees. You'll create, sign, and track the order to completion, with both Relay SDK and REST API examples at each step. See the [Limit Orders API Reference](/limit-orders/api-reference) for every endpoint, field, and error code.
 
 ## How a limit order works
 
@@ -324,7 +324,7 @@ Orders expire between 15 minutes and 30 days from creation, controlled by **`exp
 
     ### Stop and OCO orders
 
-    A **stop order** (`type: "stop"`) buys or sells at market price once the market reaches **`stopPrice`**, which is an all-in price like **`limitPrice`** (stop orders do not take a **`limitPrice`**). A stop sell triggers when the price drops to **`stopPrice`**, and a stop buy triggers when the price rises to it. The order fills from a quote that meets **`stopPrice`**, using that quote's minimum output as its floor. If the fill fails, the Relay platform retries at market price.
+    A **stop order** (`type: "stop"`) buys or sells at market price once the market reaches **`stopPrice`**, which is an all-in price like **`limitPrice`** (stop orders do not take a **`limitPrice`**). A stop sell triggers when the price drops to **`stopPrice`**, and a stop buy triggers when the price rises to it. The order fills from a quote that meets **`stopPrice`** using that quote's minimum output as its floor, and if the fill fails, the Relay platform retries at market price.
 
     A take profit is just a standard limit order: a limit sell above market price, or a limit buy below it.
 
@@ -581,7 +581,7 @@ Orders expire between 15 minutes and 30 days from creation, controlled by **`exp
 
     | `outcome` | Description |
     | --- | --- |
-    | `filled` | The order filled. With partial fills enabled, it completed across one or more fills and the deposit address returned any unfillable remainder. |
+    | `filled` | The order filled. With partial fills enabled, it completed across one or more fills and the deposit address returned any remainder too small to fill. |
     | `cancelled` | Cancelled by you (`cancellationReason: "requested"`) or by the Relay platform (`cancellationReason: "access_revoked"` if your app lost limit-order access). |
     | `expired` | **`expiresAt`** passed before the order filled, or before the user signed or funded it. |
 

@@ -26,7 +26,7 @@ For push updates, the Relay platform sends status changes to your server through
 
 Unlike the REST API's `{ order }` wrapper, the SDK returns the order object directly and throws an `APIError` on failure with the code at **`error.rawError.errorCode`**. Pass **`apiKey`** to `createClient` only on your server. From the browser, point **`baseApiUrl`** at a backend proxy that attaches the key.
 
-**Ownership.** Orders belong to the app whose key created them, not to an individual key, so any active key on that app can read and cancel them and open orders keep running across key rotations. Signing or cancelling another app's order returns `404 ORDER_NOT_FOUND`. Listing with another app's **`orderId`** or **`appId`** returns an empty list (`{ orders: [] }`).
+**Ownership.** Orders belong to the app whose key created them, not to an individual key, so any active key on that app can read and cancel them and open orders keep running across key rotations. Signing or cancelling another app's order returns `404 ORDER_NOT_FOUND`, and listing with another app's **`orderId`** or **`appId`** returns an empty list (`{ orders: [] }`).
 
 ## Order values
 
