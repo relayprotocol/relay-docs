@@ -435,6 +435,14 @@
       "destination": "/references/api/api_core_concepts/refunds"
     },
     {
+      "source": "/how-it-works/mev-protection",
+      "destination": "/security/mev-protection"
+    },
+    {
+      "source": "/use-cases/instant-bridging",
+      "destination": "/use-cases/bridging"
+    },
+    {
       "source": "/guides/eip-7702",
       "destination": "/features/gasless-swaps"
     },
@@ -595,6 +603,10 @@
       "destination": "/references/api/api_core_concepts/handling-errors"
     },
     {
+      "source": "/references/api/handling-errors",
+      "destination": "/references/api/api_core_concepts/handling-errors"
+    },
+    {
       "source": "/references/api/api_guides/smart_accounts/erc-4337",
       "destination": "/features/gasless-swaps"
     },
@@ -604,7 +616,7 @@
     },
     {
       "source": "/references/api/api_guides/smart_accounts/smart-accounts",
-      "destination": "references/api/api_guides/smart-accounts"
+      "destination": "/references/api/api_guides/smart-accounts"
     },
     {
       "source": "/features/sponsored-execution",
