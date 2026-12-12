@@ -6,6 +6,6 @@ playground: "simple"
 hidden: true
 ---
 
-**`orderId`** matches the order's **`id`**, not a protocol order id. Queries with **`orderId`** always return each order's current state; other list queries can lag slightly behind writes.
+**`orderId`** matches the order's **`id`** rather than a protocol order ID. Queries by **`orderId`** always return each order's current state, while other list queries can lag slightly behind writes.
 
-A query that exceeds the 3-second time budget returns `400 QUERY_TIMEOUT` instead of a partial page. Narrow the query with **`user`**, **`status`**, a chain filter, or a time range.
+Queries that exceed the 3-second time budget return `400 QUERY_TIMEOUT` instead of a partial page. Narrow the query by filtering on **`user`**, **`status`**, a chain, or a time range.
