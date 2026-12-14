@@ -212,11 +212,11 @@ const { data } = await getClient().actions.claimAppFees({
 If you're using the API directly, sign the step's typed data with the wallet that owns the balance. With viem:
 
 ```typescript viem
-const { domain, types, primaryType, value } = step.items[0].data.sign;
+const { domain, types, primaryType, value } = steps[0].items[0].data.sign;
 const signature = await walletClient.signTypedData({ account, domain, types, primaryType, message: value });
 ```
 
-Then send a request to `/execute/permits/v2` with the `requestId` and `signature` to claim your fees. The claim expires 10 minutes after you request it and can be executed once. An example request would be:
+Then send the step's `post.body` (`steps[0].items[0].data.post.body`, which holds `kind: "claim"` and the claim's `requestId`) to `/execute/permits/v2`, with the signature as the `signature` query parameter, to claim your fees. The claim expires 10 minutes after you request it and can be executed once. An example request would be:
 
 ```bash cURL
 curl -X POST \
