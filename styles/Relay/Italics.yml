@@ -1,0 +1,9 @@
+# AGENTS.md §2.9: avoid italics, prefer bold. Matches *text* and _text_.
+# Requires a letter right after the opening marker so arithmetic in code
+# blocks (* 60 *) and snake_case identifiers are not matched.
+extends: existence
+message: "Avoid italics; use bold for emphasis (AGENTS.md §2.9)."
+level: suggestion
+scope: raw
+raw:
+  - '(?<![*\w])\*[A-Za-z][^*\n]*[A-Za-z.,)]\*(?!\*)|(?<![\w_])_[A-Za-z][^_\n]*[A-Za-z.,)]_(?![\w_])'

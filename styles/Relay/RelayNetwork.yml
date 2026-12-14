@@ -1,0 +1,8 @@
+# AGENTS.md §5: do not use "Relay Network" as a substitute for the platform,
+# protocol or solvers. No automatic replacement; the author names the layer.
+extends: existence
+message: "Avoid 'Relay Network'. Name the layer: Relay platform, Relay Protocol or solvers (AGENTS.md §5)."
+level: warning
+ignorecase: false
+tokens:
+  - 'Relay Network'

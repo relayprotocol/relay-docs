@@ -1,0 +1,29 @@
+# AGENTS.md §5 terminology, mechanical rows only. Prose scope: Vale skips
+# code blocks, inline code, URLs and frontmatter, so wire fields and headers are safe.
+extends: substitution
+message: "Use '%s' instead of '%s' (AGENTS.md §5)."
+level: warning
+ignorecase: false
+action:
+  name: replace
+swap:
+  'API Key': 'API key'
+  'api key': 'API key'
+  'Api key': 'API key'
+  'on-chain': 'onchain'
+  'On-chain': 'Onchain'
+  'crosschain': 'cross-chain'
+  'Crosschain': 'Cross-chain'
+  'samechain': 'same-chain'
+  'Samechain': 'Same-chain'
+  'Relay Kit': 'RelayKit'
+  'Relaykit': 'RelayKit'
+  'relaykit': 'RelayKit'
+  'Relay kit': 'RelayKit'
+  'ethereum': 'Ethereum'
+  'arbitrum': 'Arbitrum'
+  'solana': 'Solana'
+  'bitcoin': 'Bitcoin'
+  'tron': 'Tron'
+  'Sdk': 'SDK'
+  'sdk': 'SDK'

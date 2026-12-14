@@ -132,4 +132,5 @@ Once a request is submitted, execution can still fail during the fill or, if a f
 | `NEGATIVE_NEW_AMOUNT_AFTER_FEES` | After deducting fees, the resulting amount is zero or negative. |
 | `SWAP_CURRENCY_NOT_ON_ORIGIN` | The swap's output currency isn't available to bridge back to the origin chain, so the refund can't be issued in the original currency. |
 | `REFUND_RECIPIENT_IS_VASP` | The refund recipient was identified as a Virtual Asset Service Provider (VASP), which requires manual review before the refund can be issued. |
+| `MANUAL_ACTION_REQUIRED` | The refund could not run automatically, and recovering the funds needs manual action. This does not mean Relay will send a refund: when `failReason` is `BLOCKED_WALLET`, the funds remain in the protocol and the depositor address can [withdraw](/references/protocol/guides/withdrawals) them. For other fail reasons, contact Relay support with the request ID. `/intents/status`, `/intents/status/v2`, and `/requests/v2` return this as `MANUAL_REFUND_REQUIRED`. |
 | `N/A` | No refund failure has occurred. |

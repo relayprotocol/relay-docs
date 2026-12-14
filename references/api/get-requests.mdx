@@ -1,9 +1,15 @@
 ---
 title: "Get Requests"
-description: "This API returns all the cross-chain transactions."
+description: "Returns requests created with your integrator's API keys, plus requests created without an API key."
 openapi: get /requests/v3
 ---
 
 import GaslessRequestIdentity from "/snippets/GaslessRequestIdentity.mdx";
+
+<Note>
+  `GET /requests/v3` returns requests created with any of your integrator's API keys, plus requests created without an API key. Other integrators' requests aren't included, and looking one up by transaction hash returns `403` with `REQUEST_NOT_OWNED`. To read requests across integrators, use [Get Published Requests](/references/api/get-published-requests).
+
+  Pending requests are returned only with `includePendingRequests=true`. Authenticated fields such as `data.referrer` and `data.appId` are returned only with `includeAuthenticatedData=true`, and only for your own requests.
+</Note>
 
 <GaslessRequestIdentity />

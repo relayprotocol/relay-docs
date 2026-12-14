@@ -1,12 +1,11 @@
 (function () {
   const IDENTITY_URL = "https://relay.link/api/support/identity";
-  const INTERCOM_APP_ID = "b09ps4q8";
   const REFRESH_BEFORE_EXPIRY_MS = 2 * 60 * 1000;
   const REFRESH_RETRY_MS = 30 * 1000;
   const IDENTITY_TIMEOUT_MS = 5000;
   const SCRIPT_TIMEOUT_MS = 10 * 1000;
 
-  let provider = null;
+  let ready = false;
 
   const fetchIdentity = async () => {
     const response = await fetch(IDENTITY_URL, {
@@ -77,30 +76,9 @@
     scheduleRefresh(identity.expiresAt - Date.now() - REFRESH_BEFORE_EXPIRY_MS);
   };
 
-  const bootIntercom = () => {
-    window.intercomSettings = {
-      api_base: "https://api-iam.intercom.io",
-      app_id: INTERCOM_APP_ID,
-    };
-    const queue = function () {
-      queue.c(arguments);
-    };
-    queue.q = [];
-    queue.c = (args) => queue.q.push(args);
-    window.Intercom = queue;
-    const script = document.createElement("script");
-    script.async = true;
-    script.src = `https://widget.intercom.io/widget/${INTERCOM_APP_ID}`;
-    document.head.appendChild(script);
-  };
-
   const openFromHash = () => {
-    if (!provider || window.location.hash !== "#intercom") return;
-    if (provider === "pylon") {
-      window.Pylon("show");
-    } else {
-      window.Intercom("show");
-    }
+    if (!ready || window.location.hash !== "#intercom") return;
+    window.Pylon("show");
     history.replaceState(
       null,
       "",
@@ -111,13 +89,12 @@
   const boot = async () => {
     try {
       await bootPylon();
-      provider = "pylon";
     } catch (error) {
       console.error(error);
       delete window.pylon;
-      bootIntercom();
-      provider = "intercom";
+      return;
     }
+    ready = true;
     openFromHash();
   };
 

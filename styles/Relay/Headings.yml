@@ -1,0 +1,11 @@
+# AGENTS.md §2.2: title frontmatter is the H1, body headings stop at ###.
+extends: existence
+message: "Heading level not allowed. Use ## or ###, bold lead-ins below that (AGENTS.md §2.2)."
+level: warning
+scope:
+  - heading.h1
+  - heading.h4
+  - heading.h5
+  - heading.h6
+tokens:
+  - '.+'

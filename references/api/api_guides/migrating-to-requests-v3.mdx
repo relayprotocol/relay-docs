@@ -542,7 +542,7 @@ Every individual change, grouped by request side and response side.
 
 <Steps>
   <Step title="Switch the endpoint and headers">
-    Point requests at `GET /requests/v3` and send `x-api-key` (now required). Results include only requests that your integrator owns, from all of your API keys. `referrer` filtering is still supported — pair it with `apiKeyId` (owned by your integrator) to also match requests for those keys, or omit the key filter to match only public keyless requests. Set `includeAuthenticatedData=true` only from a trusted server context to receive authenticated fields (see the note at the end).
+    Point requests at `GET /requests/v3` and send `x-api-key` (now required). Results include requests that your integrator owns, from all of your API keys, plus requests created without an API key. `referrer` filtering is still supported — pair it with `apiKeyId` (owned by your integrator) to also match requests for those keys, or omit the key filter to match only public keyless requests. Set `includeAuthenticatedData=true` only from a trusted server context to receive authenticated fields (see the note at the end).
   </Step>
   <Step title="Update fee reads">
     Stop reading `data.fees.gas` / `feesUsd`. Read the per-component USD breakdown from `data.fees.quoted` / `data.fees.actual`, and rename the `relay` component to `platform`.

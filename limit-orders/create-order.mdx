@@ -6,8 +6,6 @@ playground: "simple"
 hidden: true
 ---
 
-The Relay platform returns the order as `pending`, with the steps that its funding method needs.
+This endpoint validates and prices the order, returning it in the `pending` state along with the steps required by its funding method. Nothing happens onchain at creation.
 
-A permit needs `approve` (if the user's wallet has no Permit2 approval) and `authorize`. The order opens when you post the signature.
-
-A transfer needs `deposit`, and the order opens when the funds arrive in the deposit address. Nothing happens onchain at create.
+For permit-funded orders, **`steps`** includes `approve` (if the user's wallet has not already approved Permit2 for the token) and `authorize`, and the order becomes `open` once you submit the signature. For transfer-funded orders, **`steps`** includes `deposit`, and the order becomes `open` once the funds arrive in the order's deposit address.

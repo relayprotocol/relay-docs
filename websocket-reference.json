@@ -213,6 +213,49 @@
             "required": ["type", "status", "data"]
           }
         },
+        "RequestFailureUpdatedEvent": {
+          "name": "RequestFailureUpdatedEvent",
+          "summary": "Server pushes updates when saved failure diagnostics become available, change, or are cleared.",
+          "examples": [
+            {
+              "summary": "Request failure reason updated",
+              "payload": {
+                "event": "request.failure.updated",
+                "data": {
+                  "status": "failure",
+                  "requestId": "0x0931cd6b5a77317ccfe2513d29309db748bbad68eeda9b1235f902622d2af43d",
+                  "inTxHashes": [],
+                  "failReason": "SIGNATURE_EXPIRED",
+                  "refundFailReason": "N/A",
+                  "revertReason": null
+                },
+                "publishedAt": 1796744167398
+              }
+            }
+          ],
+          "payload": {
+            "type": "object",
+            "properties": {
+              "event": {
+                "type": "string",
+                "enum": [
+                  "request.failure.updated"
+                ]
+              },
+              "data": {
+                "$ref": "#/channels/relay-ws/messages/RequestStatusUpdatedEvent/payload/properties/data"
+              },
+              "publishedAt": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "event",
+              "data",
+              "publishedAt"
+            ]
+          }
+        },
         "RequestStatusUpdatedEvent": {
           "name": "RequestStatusUpdatedEvent",
           "summary": "Server pushes real-time transaction status events.",
@@ -255,13 +298,13 @@
                   "updatedAt": { "type": "number" },
                   "originChainId": { "type": "number" },
                   "destinationChainId": { "type": "number" },
-                  "requestId": { "type": "string" }
+                  "requestId": { "type": "string" },
+                  "failReason": { "type": "string", "description": "Saved reason or UNKNOWN on failure, fallback, and refund; N/A otherwise." },
+                  "refundFailReason": { "type": "string", "description": "Saved refund failure reason, or N/A when unavailable." },
+                  "revertReason": { "type": ["string", "null"] }
                 },
                 "required": [
                   "status",
-                  "updatedAt",
-                  "originChainId",
-                  "destinationChainId",
                   "requestId"
                 ]
               },
@@ -291,6 +334,18 @@
       "channel": { "$ref": "#/channels/relay-ws" },
       "summary": "Receive subscription confirmation from the server.",
       "messages": [{ "$ref": "#/channels/relay-ws/messages/SubscribeResponse" }]
+    },
+    "receiveRequestFailureUpdatedEvent": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/relay-ws"
+      },
+      "summary": "Receive request.failure.updated events from the server.",
+      "messages": [
+        {
+          "$ref": "#/channels/relay-ws/messages/RequestFailureUpdatedEvent"
+        }
+      ]
     },
     "receiveRequestStatusUpdatedEvent": {
       "action": "send",
