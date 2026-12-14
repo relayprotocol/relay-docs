@@ -350,10 +350,10 @@ For Zero / Atlas origin deposits (chain ID `33003`, `vmType: "atlasvm"`), the `d
 When executing directly from the API, read `ownerKeyNonce` from `atlas.getKeys` at `/account/rpc`, sign the EIP-712 `AtlasTransaction` typed data with nonce `ownerKeyNonce + 1` at the wallet's active EVM chain ID, normalize high-`s` signatures, encode the binary envelope (scaling `amount` to 12 decimals), submit via `atlas.sendRawTransaction`, and poll `atlas.getTransactionReceipt` until `status` is `"committed"`.
 
 <Warning>
-Atlas enforces gapless nonces. If submission fails with a network error or unknown-outcome RPC code (`-10010` or `-32603`), poll `atlas.getTransactionReceipt` for the computed `txId` instead of signing a new transfer with a fresh nonce.
+Atlas enforces gapless nonces. If submission fails with a network error or unknown-outcome RPC code (`-10010` or `-32603`), poll `atlas.getTransactionReceipt` for the computed `txId` instead of signing a new transfer with a fresh nonce. If Atlas returns rate-limit error `-20001`, resend the exact same signed bytes rather than re-signing.
 </Warning>
 
-If you use the Relay SDK, [`@relayprotocol/relay-atlas-wallet-adapter`](/references/relay-kit/sdk/adapters) handles nonce lookup, EIP-712 signing, binary encoding, submission, and receipt polling automatically. See the [Zero / Atlas Support guide](/references/api/api_guides/atlas-support) for field details and account requirements.
+If you use the Relay SDK, [`@relayprotocol/relay-atlas-wallet-adapter`](/references/relay-kit/sdk/adapters) (`>=0.2.0`) handles balance reads, nonce lookup, EIP-712 signing, binary encoding, rate-limit resends, receipt polling, and pending-account activation automatically. See the [Zero / Atlas Support guide](/references/api/api_guides/atlas-support) for field details and account requirements.
 
 ### approve
 
