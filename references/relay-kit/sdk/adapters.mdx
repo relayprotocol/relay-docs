@@ -43,7 +43,7 @@ The following adapters are officially maintained and developed by the Relay team
 
 [XRP Adapter](https://github.com/relayprotocol/relay-kit/tree/main/packages/relay-xrp-wallet-adapter): This adapter gives the SDK the ability to submit native XRP payments on the XRP Ledger (`xrpvm`, chain ID `537724`). You pass a `sendTransaction` callback that signs and submits the unsigned XRPL `Payment` (including the UTF-8 hex-encoded `Memos` order ID required for [XRPL deposits](/references/api/api_core_concepts/step-execution#xrpl-deposit)) and returns the transaction hash, while the adapter handles transaction construction and JSON-RPC confirmation polling. Confirmation polling and `getBalance` use the XRP chain's `httpRpcUrl` from your Relay client configuration by default, or an optional `rpcUrl` passed to `adaptXrpWallet`.
 
-[Atlas Adapter](https://github.com/relayprotocol/relay-kit/tree/main/packages/relay-atlas-wallet-adapter): This adapter gives the SDK the ability to execute native Zero / Atlas transfers (`atlasvm`, chain ID `33003`). It wraps a viem `WalletClient`, reads the account's gapless owner nonce via `atlas.getKeys`, signs EIP-712 typed data at whatever EVM chain the wallet is currently on (no network switch required), submits the binary envelope via `atlas.sendRawTransaction`, and polls `atlas.getTransactionReceipt` until committed. Requires `viem` (`>=2.26.0`) and `@relayprotocol/relay-sdk` (`>=9.2.0`) as peer dependencies; see the [Zero / Atlas Support guide](/references/api/api_guides/atlas-support) for API and account requirements.
+[Atlas Adapter](https://github.com/relayprotocol/relay-kit/tree/main/packages/relay-atlas-wallet-adapter): This adapter lets the SDK execute native Zero / Atlas transfers (`atlasvm`, chain ID `33003`) from a viem `WalletClient`. It reads the account's gapless owner nonce via `atlas.getKeys`, signs EIP-712 typed data at the wallet's active EVM chain without switching networks, retries rate-limited transfers (`-20001`) by resending the same signed bytes, and polls `atlas.getTransactionReceipt` until committed. Starting in `@relayprotocol/relay-atlas-wallet-adapter@0.2.0` (with peer dependencies `viem >= 2.26.0` and `@relayprotocol/relay-sdk >= 9.2.0`), it also implements `getBalance` via `atlas.getBalances` and exports fail-closed Enable Trading helpers for pending accounts; see the [Zero / Atlas Support guide](/references/api/api_guides/atlas-support).
 
 
 ### How can I use an adapter?
@@ -312,9 +312,11 @@ const walletClient = createWalletClient({
 
 const adaptedWallet = adaptAtlasWallet(walletClient, {
   // All options are optional:
-  // expirySeconds: 86_400, // default 24h (capped at 14 days by Atlas)
-  // pollIntervalMs: 1_000, // default 1s
-  // timeoutMs: 120_000,    // default 2m
+  // expirySeconds: 86_400,      // default 24h (capped at 14 days by Atlas)
+  // pollIntervalMs: 1_000,      // default 1s
+  // timeoutMs: 120_000,         // default 2m
+  // rateLimitAttempts: 6,       // default 6 total attempts on -20001
+  // rateLimitMaxWaitMs: 30_000, // default 30s max wait per retry
 })
 
 const options = ... // define this based on getQuote options (chainId: 33003, currency: "1")
@@ -352,15 +354,19 @@ const adaptedWallet = adaptViemWallet(walletClient, {
 
 ### Atlas adapter options
 
-`adaptAtlasWallet` accepts an optional second argument (`AtlasWalletOptions`) for signing expiry and confirmation polling:
+`adaptAtlasWallet` accepts an optional second argument (`AtlasWalletOptions`) for signing expiry, confirmation polling, and rate-limit retries:
 
 | Property | Description |
-| -------- | ----------- |
+| --- | --- |
 | **expirySeconds** | How long a signed transfer remains valid in seconds. Defaults to `86400` (24 hours) and is capped by `transfer.signing.maxExpirySeconds` from the quote (Atlas rejects expiries longer than 14 days). |
 | **pollIntervalMs** | Interval in milliseconds between `atlas.getTransactionReceipt` polls. Defaults to `1000`. |
 | **timeoutMs** | Maximum time in milliseconds to wait for a transfer receipt to reach `committed`. Defaults to `120000` (2 minutes). |
+| **rateLimitAttempts** | Total submission attempts when Atlas returns JSON-RPC error `-20001` (rate limited), resending the exact same signed bytes each time (`0.2.0+`). Defaults to `6`. |
+| **rateLimitMaxWaitMs** | Maximum wait in milliseconds between rate-limit retries, capping `retryAfterMs` or exponential backoff (`1s`, `2s`, `4s`, ...) (`0.2.0+`). Defaults to `30000` (30 seconds). |
+
+When rate-limit retries are exhausted, `handleSendTransactionStep` throws `AtlasRateLimitError`.
 
 <Note>
-`adaptAtlasWallet` supports Main-account owner keys only (`signer` must match `fromAccountAddress`), always returns mainnet chain ID `33003` from `getChainId()`, does not implement `handleSignMessageStep` or `getBalance`, and uses a no-op `switchChain` because Atlas accepts EIP-712 signatures made at any EVM chain ID.
+`adaptAtlasWallet` supports Main-account owner keys only (`signer` must match `fromAccountAddress`), returns mainnet chain ID `33003` from `getChainId()`, implements `getBalance` via `atlas.getBalances` (`0.2.0+`), throws on `handleSignMessageStep`, and uses a no-op `switchChain` because Atlas accepts EIP-712 signatures made at any EVM chain ID.
 </Note>
 
