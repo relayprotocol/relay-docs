@@ -1,7 +1,16 @@
 ---
-title: "Claim App Fees"
-description: "This API claims app fees for a specific wallet."
+title: "Claim App Fees (v1)"
+description: "Deprecated. Stages an app-fee claim whose signature covers only the random claim id. Use POST /app-fees/{wallet}/claim/v2 for new integrations."
 openapi: post /app-fees/{wallet}/claim
 ---
+
+<Warning>
+  `POST /app-fees/{wallet}/claim` is **deprecated as of December 14, 2026** and
+  is **retired on January 13, 2027**. Use
+  [`POST /app-fees/{wallet}/claim/v2`](/references/api/claim-app-fees-v2),
+  which asks the fee wallet to sign the claim's recipient, amount, chain,
+  currency, and expiry as EIP-712 typed data instead of signing only the random
+  claim id. The request body is unchanged.
+</Warning>
 
 [What are app fees?](/features/app-fees)
