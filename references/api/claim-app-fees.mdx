@@ -1,7 +1,11 @@
 ---
-title: "Claim App Fees"
-description: "This API claims app fees for a specific wallet."
+title: "Claim App Fees (v1)"
+description: "Deprecated. Claims app fees for a specific wallet. Use POST /app-fees/{wallet}/claim/v2 for new integrations."
 openapi: post /app-fees/{wallet}/claim
 ---
+
+<Warning>
+  `POST /app-fees/{wallet}/claim` is **deprecated as of December 14, 2026** and is **retired on January 13, 2027**. It asks the wallet to sign only the claim id, so the signature does not show or bind the payout. Use [`POST /app-fees/{wallet}/claim/v2`](/references/api/claim-app-fees-v2), which takes the same request and returns the claim's payout terms as EIP-712 typed data to sign. From January 13, 2027 this endpoint returns `404`, and claims it issued earlier can no longer be executed.
+</Warning>
 
 [What are app fees?](/features/app-fees)

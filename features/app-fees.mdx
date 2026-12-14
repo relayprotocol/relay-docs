@@ -118,7 +118,11 @@ To learn more about this API, see the [Get App Fee Balance](/references/api/get-
 
 ### Withdraw your off-chain balance
 
-To withdraw your app fees, use the app fees claim API. If using the API, the response will guide you through signing and submitting a message to the `/execute/permits/v2` endpoint to verify ownership of your claim address. The SDK automates this process for you.
+To withdraw your app fees, use the app fees claim API, `POST /app-fees/{wallet}/claim/v2`. The response asks the wallet that owns the balance to sign the claim's recipient, amount, chain, currency and expiry as EIP-712 typed data, so the wallet's signing prompt shows what is being claimed and where it goes. You then submit the signature to the `/execute/permits/v2` endpoint. The SDK automates this process for you.
+
+<Warning>
+  The original `POST /app-fees/{wallet}/claim` is deprecated as of December 14, 2026 and retires on January 13, 2027. It asks the wallet to sign only the claim id, which does not show the payout. Move to `/claim/v2`; it takes the same request body.
+</Warning>
 
 <Info>
 The claim `recipient` must be a wallet address that can receive payout. The API rejects claim recipients that are Relay deposit addresses, the zero address, well-known burn addresses, or otherwise unresolvable targets with `400 Invalid destination chain and/or recipient` — both when authorizing the claim and when submitting the signed permit. Claim recipients are also checked against Relay's [wallet screening](/security/transaction-screening) at both points, and a blocked recipient is rejected with `400` and `errorCode: "BLOCKED_WALLET_ADDRESS"`. Omit `recipient` to default to the wallet that owns the balance.
@@ -127,7 +131,7 @@ The claim `recipient` must be a wallet address that can receive payout. The API 
 <CodeGroup>
 ```bash cURL
 curl --request POST \
-  --url https://api.relay.link/app-fees/0x03508bb71268bba25ecacc8f620e01866650532c/claim \
+  --url https://api.relay.link/app-fees/0x03508bb71268bba25ecacc8f620e01866650532c/claim/v2 \
   --header 'Content-Type: application/json' \
   --data '{
     "chainId": 8453,
@@ -164,8 +168,29 @@ const { data } = await getClient().actions.claimAppFees({
                     "status": "incomplete",
                     "data": {
                         "sign": {
-                            "signatureKind": "eip191",
-                            "message": "0xa344c6123e3da9fc3f9c81edeab0b2eb39f2ea80ba54a6e0ad00123dc180619c"
+                            "signatureKind": "eip712",
+                            "domain": { "name": "RelayAppFeeClaim", "version": "1" },
+                            "types": {
+                                "AppFeeClaim": [
+                                    { "name": "wallet", "type": "address" },
+                                    { "name": "recipient", "type": "address" },
+                                    { "name": "chainId", "type": "uint256" },
+                                    { "name": "currency", "type": "address" },
+                                    { "name": "amount", "type": "uint256" },
+                                    { "name": "nonce", "type": "bytes32" },
+                                    { "name": "expiry", "type": "uint256" }
+                                ]
+                            },
+                            "primaryType": "AppFeeClaim",
+                            "value": {
+                                "wallet": "0x03508bb71268bba25ecacc8f620e01866650532c",
+                                "recipient": "0x03508bb71268bba25ecacc8f620e01866650532c",
+                                "chainId": 8453,
+                                "currency": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+                                "amount": "116235557",
+                                "nonce": "0xa344c6123e3da9fc3f9c81edeab0b2eb39f2ea80ba54a6e0ad00123dc180619c",
+                                "expiry": 1797250000
+                            }
                         },
                         "post": {
                             "endpoint": "/execute/permits/v2",
@@ -184,7 +209,14 @@ const { data } = await getClient().actions.claimAppFees({
 ```
 </CodeGroup>
 
-If you're using the API directly, you can then send a request to `/execute/permits/v2` with the `requestId` and `signature` to claim your fees. An example request would be:
+If you're using the API directly, sign the step's typed data with the wallet that owns the balance. With viem:
+
+```typescript viem
+const { domain, types, primaryType, value } = step.items[0].data.sign;
+const signature = await walletClient.signTypedData({ account, domain, types, primaryType, message: value });
+```
+
+Then send a request to `/execute/permits/v2` with the `requestId` and `signature` to claim your fees. The claim expires 10 minutes after you request it and can be executed once. An example request would be:
 
 ```bash cURL
 curl -X POST \
@@ -196,11 +228,11 @@ curl -X POST \
   }'
 ```
 
-Once done, you can check your balance again to verify the withdrawal. To learn more about this API, see the [Claim App Fee Balance](/references/api/claim-app-fees) API reference.
+Once done, you can check your balance again to verify the withdrawal. To learn more about this API, see the [Claim App Fee Balance](/references/api/claim-app-fees-v2) API reference.
 
 ### Withdrawing via a smart contract
 
-In some cases you may want to accrue fees into a smart contract instead of an EOA. This can easily be done by setting the app fees recipient. The challenge is in claiming the fees to the contract. The claim API requires a signature to claim app fees but contracts cannot sign messages. To solve this, the API supports [EIP-1271](https://eips.ethereum.org/EIPS/eip-1271) which allows a smart contract to validate a signature using arbitrary logic. Once implemented our backend will check if the contract implements `isValidSignature` and use that method to verify the signature. 
+In some cases you may want to accrue fees into a smart contract instead of an EOA. This can easily be done by setting the app fees recipient. The challenge is in claiming the fees to the contract. The claim API requires a signature to claim app fees but contracts cannot sign messages. To solve this, the API supports [EIP-1271](https://eips.ethereum.org/EIPS/eip-1271) which allows a smart contract to validate a signature using arbitrary logic. Once implemented our backend will check if the contract implements `isValidSignature` and use that method to verify the signature. For `/claim/v2` claims, `isValidSignature` receives the EIP-712 digest of the claim's typed data. 
 
 Here is an example of how this might work in practice:
 

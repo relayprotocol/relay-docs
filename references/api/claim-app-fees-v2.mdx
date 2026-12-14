@@ -1,0 +1,11 @@
+---
+title: "Claim App Fees"
+description: "This API claims app fees for a specific wallet. The wallet signs the claim's payout terms as EIP-712 typed data."
+openapi: post /app-fees/{wallet}/claim/v2
+---
+
+[What are app fees?](/features/app-fees)
+
+<Note>
+The response's `authorize` step carries the claim's recipient, amount, chain, currency, expiry and a single-use nonce as EIP-712 typed data (`domain`, `types`, `primaryType`, `value`). Sign it with `eth_signTypedData_v4` (for example viem's `signTypedData`) and post the signature to the step's `post.endpoint`, [`/execute/permits/v2`](/references/api/execute-permits-v2). A claim expires 10 minutes after it is requested and can be executed once. Upgrading from [`POST /app-fees/{wallet}/claim`](/references/api/claim-app-fees)? Send the same request body to this endpoint and sign the typed data instead of the bare claim id.
+</Note>

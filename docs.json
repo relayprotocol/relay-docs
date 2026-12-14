@@ -171,6 +171,7 @@
               "references/api/update-deposit-address",
               "references/api/get-app-fee-balances",
               "references/api/get-balance-events",
+              "references/api/claim-app-fees-v2",
               "references/api/claim-app-fees",
               "references/api/get-usage",
               "references/api/advanced",

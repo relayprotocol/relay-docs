@@ -245,7 +245,7 @@ Each step has an `id` that identifies the type of action required. Ids can repea
 
 | Step ID                       | Description                                | When Used                                                                                                                                                                                                      |
 | ----------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`authorize`](#authorize)     | Sign an authorization or permit            | Used for: (1) [cross-chain permits](#cross-chain-permit) with Permit2 or EIP-3009, (2) [same-chain ERC-20 → native permits](#same-chain-permit) with Permit2, (3) [Hyperliquid](/references/api/api_guides/hyperliquid-support) v2 deposits, a nonce-mapping signature, (4) claiming [app fees](/features/app-fees), an EIP-191 signature to verify wallet ownership. Same-chain ERC-20 → ERC-20 swaps return `approve` → `swap` transactions instead; see [Gasless Swaps](/features/gasless-swaps#permit-based-gasless). |
+| [`authorize`](#authorize)     | Sign an authorization or permit            | Used for: (1) [cross-chain permits](#cross-chain-permit) with Permit2 or EIP-3009, (2) [same-chain ERC-20 → native permits](#same-chain-permit) with Permit2, (3) [Hyperliquid](/references/api/api_guides/hyperliquid-support) v2 deposits, a nonce-mapping signature, (4) claiming [app fees](/features/app-fees), an EIP-712 signature of the claim's payout terms. Same-chain ERC-20 → ERC-20 swaps return `approve` → `swap` transactions instead; see [Gasless Swaps](/features/gasless-swaps#permit-based-gasless). |
 
 ### Common Step Flows
 
@@ -415,9 +415,9 @@ Sign authorization for specific operations. This step is used in two scenarios:
 
 1. **Permits**: Signs a Permit2 or EIP-3009 authorization for a gasless deposit or same-chain swap. See the examples below.
 2. **Hyperliquid Deposits**: Signs a nonce-mapping signature for v2 Hyperliquid deposits.
-3. **Claiming App Fees**: Signs an EIP-191 message to verify wallet ownership before claiming accrued app fees.
+3. **Claiming App Fees**: Signs the claim's recipient, amount, chain, currency, expiry and nonce as EIP-712 typed data before claiming accrued app fees.
 
-The [app fee claim API](/references/api/claim-app-fees) returns its signature in a step's `items` array and posts it to [`/execute/permits/v2`](/references/api/execute-permits-v2):
+The [app fee claim API](/references/api/claim-app-fees-v2) returns its signature in a step's `items` array and posts it to [`/execute/permits/v2`](/references/api/execute-permits-v2):
 
 ```json expandable App Fee Claim Example
 {
@@ -430,8 +430,53 @@ The [app fee claim API](/references/api/claim-app-fees) returns its signature in
       "status": "incomplete",
       "data": {
         "sign": {
-          "signatureKind": "eip191",
-          "message": "0xa344c6123e3da9fc3f9c81edeab0b2eb39f2ea80ba54a6e0ad00123dc180619c"
+          "signatureKind": "eip712",
+          "domain": {
+            "name": "RelayAppFeeClaim",
+            "version": "1"
+          },
+          "types": {
+            "AppFeeClaim": [
+              {
+                "name": "wallet",
+                "type": "address"
+              },
+              {
+                "name": "recipient",
+                "type": "address"
+              },
+              {
+                "name": "chainId",
+                "type": "uint256"
+              },
+              {
+                "name": "currency",
+                "type": "address"
+              },
+              {
+                "name": "amount",
+                "type": "uint256"
+              },
+              {
+                "name": "nonce",
+                "type": "bytes32"
+              },
+              {
+                "name": "expiry",
+                "type": "uint256"
+              }
+            ]
+          },
+          "primaryType": "AppFeeClaim",
+          "value": {
+            "wallet": "0x03508bb71268bba25ecacc8f620e01866650532c",
+            "recipient": "0x03508bb71268bba25ecacc8f620e01866650532c",
+            "chainId": 8453,
+            "currency": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+            "amount": "116235557",
+            "nonce": "0xa344c6123e3da9fc3f9c81edeab0b2eb39f2ea80ba54a6e0ad00123dc180619c",
+            "expiry": 1797250000
+          }
         },
         "post": {
           "endpoint": "/execute/permits/v2",
@@ -446,6 +491,8 @@ The [app fee claim API](/references/api/claim-app-fees) returns its signature in
   ]
 }
 ```
+
+The deprecated [`POST /app-fees/{wallet}/claim`](/references/api/claim-app-fees) returns `"signatureKind": "eip191"` with the claim id as `message` until it is retired on January 13, 2027.
 
 ### Cross-chain permit
 
