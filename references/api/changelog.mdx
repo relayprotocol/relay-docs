@@ -11,6 +11,16 @@ description: "Record of breaking changes, deprecations, and notable additions to
 
 **Behavior change** — `POST /app-fees/{wallet}/claim`, `POST /app-fees/{wallet}/claim/v2`, and `POST /execute/permits/v2` (with `kind: "claim"`): staged claims now carry an expiry (matching the existing 10‑minute TTL) and `/execute/permits/v2` refuses an expired claim. A claim is consumed only after its signature verifies and only once — concurrent submissions of a single signed claim debit the balance exactly once, and a signature that fails verification no longer discards the staged claim, so a valid retry still works. A debit that would leave a negative balance now rolls back inside the debit transaction and returns `400` with `message: "Failed to claim"`; previously the negative debit and its balance event persisted.
 
+## 2026-12-14 — Stablecoin and tokenized-asset labels on `POST /currencies/v2`
+
+**Added** — `POST /currencies/v2`: each currency's `metadata` now carries two classification labels, **`isStablecoin`** and **`rwa`**. `POST /currencies/v1` does not return them.
+
+`isStablecoin` is `true` when Relay classifies the token as a stablecoin (including bridged and yield-bearing stablecoins) and `false` when it classifies the token as not a stablecoin. The response omits it when Relay could not classify the token, so treat a missing value as unknown rather than `false`. `true` does not imply a 1:1 peg.
+
+Relay includes `rwa` when it classifies the token as a tokenized real-world asset and omits it otherwise. The object holds `assetType` (`stock`, `etf`, `pre_ipo`, `commodity`, `treasury`, or `null` when unknown) and `issuer` (the issuer's name, or `null` when unknown).
+
+Relay derives both labels from a daily sync of CoinGecko's stablecoin and tokenized-asset categories and its tokenized-asset issuer list, so a label can take up to a day to change. See [Stablecoin and tokenized-asset labels](/references/api/api_guides/migrating-to-currencies-v2#stablecoin-and-tokenized-asset-labels).
+
 ## 2026-12-08 — `request.failure.updated` event for webhooks and WebSockets
 
 **Added** — Webhooks and WebSockets: a new event, `request.failure.updated`, is now emitted when a persisted failure diagnostic (`failReason`, `refundFailReason`, or `revertReason`) for a request becomes available, changes, or is cleared — including after the request has already entered `failure`. Its envelope and `data` payload match `request.status.updated` exactly; only the top-level `event` name differs.
