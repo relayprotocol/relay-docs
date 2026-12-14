@@ -76,6 +76,10 @@ The following limits apply per App. All API keys in the App share these limits:
 | `/transactions/status` | 200 requests per minute |
 | Other endpoints        | 200 requests per minute |
 
+<Note>
+  Deprecated endpoints may carry lower limits than the `Other endpoints` allowance and are reduced in stages during their sunset window, starting with keyless requests and lower rate-limit tiers; their successors are unaffected. Retiring routes such as [`GET /config`](/references/api/get-config) (`GET /config` and `GET /config/v2`), `GET /currencies/token/price`, and `POST /currencies/v1` return a `429` response pointing to their replacement (including [`GET /chains/liquidity`](/references/api/get-chains-liquidity) and [`POST /quote/v3`](/references/api/get-quote-v3) for config routes). See the [Token Price v2](/references/api/api_guides/migrating-to-token-price-v2#sunset-timeline), [Currencies v2](/references/api/api_guides/migrating-to-currencies-v2#sunset-timeline), and [Quote v3](/references/api/api_guides/migrating-to-quote-v3#sunset-timeline) migration guides for active sunset timelines.
+</Note>
+
 ## Elevated Rate Limits
 
 Higher limits are available on request. They apply per App:
@@ -89,6 +93,8 @@ Higher limits are available on request. They apply per App:
 | `/transactions/status` | 10 requests per second                                                                                      |
 | `/authorize`           | 5 requests per minute per `(App, wallet)`, with a 30 requests per minute aggregate ceiling per App           |
 | Other endpoints        | 200 requests per minute                                                                                     |
+
+The `Other endpoints` limit applies to active routes. Deprecated endpoints may also be reduced in later stages of their sunset window — see [Default Rate Limits](#default-rate-limits) and the linked migration guides for active retirements.
 
 `/requests/v3` has its own 20 rps bucket, separate from `/requests`. `/published-requests` has a separate bucket with the same limits listed above as `/requests/v3`; traffic to either endpoint does not consume the other's allowance.
 
