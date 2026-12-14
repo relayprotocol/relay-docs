@@ -7,9 +7,9 @@ description: "Record of breaking changes, deprecations, and notable additions to
 
 **Added** — `POST /currencies/v2`: each currency's `metadata` now carries two classification labels, **`isStablecoin`** and **`rwa`**. `POST /currencies/v1` does not return them.
 
-`isStablecoin` is `true` when the token is classified as a stablecoin (including bridged and yield-bearing stablecoins) and `false` when it is classified as not one. It is omitted when the token could not be classified, so treat a missing value as unknown rather than `false`. `true` does not imply a 1:1 peg.
+`isStablecoin` is `true` when Relay classifies the token as a stablecoin (including bridged and yield-bearing stablecoins) and `false` when it classifies the token as not a stablecoin. The response omits it when Relay could not classify the token, so treat a missing value as unknown rather than `false`. `true` does not imply a 1:1 peg.
 
-`rwa` is present when the token is classified as a tokenized real-world asset, and omitted otherwise. It holds `assetType` (`stock`, `etf`, `pre_ipo`, `commodity`, `treasury`, or `null` when unknown) and `issuer` (the issuer's name, or `null` when unknown).
+Relay includes `rwa` when it classifies the token as a tokenized real-world asset and omits it otherwise. The object holds `assetType` (`stock`, `etf`, `pre_ipo`, `commodity`, `treasury`, or `null` when unknown) and `issuer` (the issuer's name, or `null` when unknown).
 
 Relay derives both labels from a daily sync of CoinGecko's stablecoin and tokenized-asset categories and its tokenized-asset issuer list, so a label can take up to a day to change. See [Stablecoin and tokenized-asset labels](/references/api/api_guides/migrating-to-currencies-v2#stablecoin-and-tokenized-asset-labels).
 
