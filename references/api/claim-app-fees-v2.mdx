@@ -1,0 +1,16 @@
+---
+title: "Claim App Fees"
+description: "Stage an app-fee claim and return the EIP-712 typed data the fee wallet signs to authorize the payout."
+openapi: post /app-fees/{wallet}/claim/v2
+---
+
+<Note>
+  `POST /app-fees/{wallet}/claim/v2` returns a single `authorize` step whose
+  `sign` block is EIP-712 typed data (`primaryType: "AppFeeClaim"`) binding the
+  wallet, recipient, chain, currency, amount, single-use nonce, and expiry. Sign
+  it with `eth_signTypedData_v4` and submit the signature to
+  [`/execute/permits/v2`](/references/api/execute-permits-v2) with
+  `kind: "claim"` and `requestId` set to the step's `requestId`. Upgrading from
+  [`POST /app-fees/{wallet}/claim`](/references/api/claim-app-fees)? The request
+  body is unchanged — only the signature mechanism and the endpoint path differ.
+</Note>

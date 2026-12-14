@@ -3,6 +3,14 @@ title: "API Changelog"
 description: "Record of breaking changes, deprecations, and notable additions to the Relay API"
 ---
 
+## 2026-12-14 — App-fee claim v2 with EIP-712 signing; v1 deprecated
+
+**Added** — [`POST /app-fees/{wallet}/claim/v2`](/references/api/claim-app-fees-v2): a new app-fee claim endpoint whose authorization step returns EIP-712 typed data (`primaryType: "AppFeeClaim"`) binding the claim's **`wallet`**, **`recipient`**, **`chainId`**, **`currency`**, **`amount`**, **`nonce`** (the single-use claim id), and **`expiry`**. The request body — `chainId`, `currency`, `recipient`, optional `amount` — is identical to v1. The returned step posts to [`/execute/permits/v2`](/references/api/execute-permits-v2) with `kind: "claim"`, and `/execute/permits/v2` verifies the signature as typed data (EIP-1271 for contract wallets, `ecrecover` fallback for EIP-7702 delegated EOAs). Bad signatures are rejected with `400` and `errorCode: "INVALID_SIGNATURE"`. See [App Fees — withdrawing your off-chain balance](/features/app-fees#withdraw-your-off-chain-balance).
+
+**Deprecated** — `POST /app-fees/{wallet}/claim` is deprecated as of today. It keeps working and its responses carry `Deprecation`, `Sunset`, and `Link` headers pointing to the v2 reference. It is **retired on January 13, 2027**. Migrate to [`POST /app-fees/{wallet}/claim/v2`](/references/api/claim-app-fees-v2) before then — the request body is unchanged; the change is the URL and the signature kind returned in the `authorize` step.
+
+**Behavior change** — `POST /app-fees/{wallet}/claim`, `POST /app-fees/{wallet}/claim/v2`, and `POST /execute/permits/v2` (with `kind: "claim"`): staged claims now carry an expiry (matching the existing 10‑minute TTL) and `/execute/permits/v2` refuses an expired claim. A claim is consumed only after its signature verifies and only once — concurrent submissions of a single signed claim debit the balance exactly once, and a signature that fails verification no longer discards the staged claim, so a valid retry still works. A debit that would leave a negative balance now rolls back inside the debit transaction and returns `400` with `message: "Failed to claim"`; previously the negative debit and its balance event persisted.
+
 ## 2026-12-08 — `request.failure.updated` event for webhooks and WebSockets
 
 **Added** — Webhooks and WebSockets: a new event, `request.failure.updated`, is now emitted when a persisted failure diagnostic (`failReason`, `refundFailReason`, or `revertReason`) for a request becomes available, changes, or is cleared — including after the request has already entered `failure`. Its envelope and `data` payload match `request.status.updated` exactly; only the top-level `event` name differs.
