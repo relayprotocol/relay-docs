@@ -177,7 +177,7 @@ The request body and the optional `x-api-key` header are the same as v1, with th
 
 <AccordionGroup>
   <Accordion title="Flat list instead of groups" icon="layer-group">
-    v1 returned `Currency[][]`: an outer array of groups, each an inner array of one or more currencies. v2 returns `Currency[]`. Each currency keeps `chainId`, `address`, `symbol`, `name`, `decimals`, `vmType`, and `metadata` with `logoURI`, `verified`, and `isNative`, and `metadata` gains the [classification labels](#stablecoin-and-tokenized-asset-labels) below. The optional `groupID` field declared on v1 is gone.
+    v1 returned `Currency[][]`: an outer array of groups, each an inner array of one or more currencies. v2 returns `Currency[]`, drops the optional `groupID` field declared on v1, and adds [classification labels](#stablecoin-and-tokenized-asset-labels) to `metadata`; `chainId`, `address`, `symbol`, `name`, `decimals`, `vmType`, and `metadata` with `logoURI`, `verified`, and `isNative` are unchanged.
 
     ```typescript
     const currencies = groups.flat(); // [!code --] v1
@@ -202,7 +202,7 @@ The request body and the optional `x-api-key` header are the same as v1, with th
 
 ### Stablecoin and tokenized-asset labels
 
-v2 labels each currency in `metadata` with whether it is a stablecoin and, for tokenized real-world assets (RWAs), what kind of asset it represents and who issues it. v1 does not return these labels.
+v2 labels each currency in `metadata` with whether it is a stablecoin and, for a tokenized real-world asset (RWA), what kind of asset it represents and who issues it. v1 does not return these labels.
 
 ```json
 {
