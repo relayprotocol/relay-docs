@@ -48,6 +48,8 @@ const wss = new ws(`wss://ws.relay.link?apiKey=${YOUR_API_KEY}`);
 
 **Without an API key** — Relay accepts the connection at the lowest tier, with limits counted per IP address: 5 concurrent connections and 5 subscriptions per connection. An unknown or invalid key is not rejected; Relay treats the connection as keyless.
 
+**With an API key** — Any active API key gets the keyed limits: 200 concurrent connections, counted per API key across all IP addresses, and 1,000 subscriptions per connection. A key is checked when the connection opens and keeps those limits until it closes, so reconnect after rotating or deactivating a key. Keys whose App has an [IP or origin restriction](/references/api/api-keys) are treated as keyless on the websocket, because the websocket cannot check those restrictions.
+
 **What a subscription can see** — Every `request.status.updated` or `request.failure.updated` subscription must name the request `id` it wants. Anyone who knows a request id can follow its status, with or without an API key. The request id, not the API key, is what scopes a subscription, so treat status events as visible to anyone holding the id and do not rely on the key to keep them private.
 
 <Warning>

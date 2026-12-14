@@ -3,6 +3,10 @@ title: "API Changelog"
 description: "Record of breaking changes, deprecations, and notable additions to the Relay API"
 ---
 
+## 2026-12-14 — Every active API key gets keyed WebSocket limits
+
+**Behavior change** — WebSockets: an active API key passed as `apiKey` now gets the keyed limits automatically: 200 concurrent connections per key and 1,000 subscriptions per connection. Previously a key had to be set up for the websocket separately, and other keys fell back to the keyless limits of 5 connections per IP address and 5 subscriptions per connection. Keys whose App has an IP or origin restriction stay keyless on the websocket. A connection keeps the limits it opened with, so reconnect to pick them up. See [Websockets — Authentication](/references/api/api_guides/websockets#authentication).
+
 ## 2026-12-08 — `request.failure.updated` event for webhooks and WebSockets
 
 **Added** — Webhooks and WebSockets: a new event, `request.failure.updated`, is now emitted when a persisted failure diagnostic (`failReason`, `refundFailReason`, or `revertReason`) for a request becomes available, changes, or is cleared — including after the request has already entered `failure`. Its envelope and `data` payload match `request.status.updated` exactly; only the top-level `event` name differs.
