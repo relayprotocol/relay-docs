@@ -104,7 +104,7 @@ The same request — `{ "chainIds": [1], "term": "USDC", "limit": 2 }` — shown
         "name": "USD Coin",
         "decimals": 6,
         "vmType": "evm",
-        "metadata": { "logoURI": "https://...", "verified": true }
+        "metadata": { "logoURI": "https://...", "verified": true, "isStablecoin": true }
       },
       {
         "chainId": 1,
@@ -113,7 +113,7 @@ The same request — `{ "chainIds": [1], "term": "USDC", "limit": 2 }` — shown
         "name": "Curve.fi DAI/USDC/USDT",
         "decimals": 18,
         "vmType": "evm",
-        "metadata": { "logoURI": "https://...", "verified": true }
+        "metadata": { "logoURI": "https://...", "verified": true, "isStablecoin": false }
       }
     ]
     ```
@@ -177,7 +177,7 @@ The request body and the optional `x-api-key` header are the same as v1, with th
 
 <AccordionGroup>
   <Accordion title="Flat list instead of groups" icon="layer-group">
-    v1 returned `Currency[][]`: an outer array of groups, each an inner array of one or more currencies. v2 returns `Currency[]`. The currency object is unchanged — `chainId`, `address`, `symbol`, `name`, `decimals`, `vmType`, and `metadata` with `logoURI`, `verified`, and `isNative` — except that the optional `groupID` field declared on v1 is gone.
+    v1 returned `Currency[][]`: an outer array of groups, each an inner array of one or more currencies. v2 returns `Currency[]`. Each currency keeps `chainId`, `address`, `symbol`, `name`, `decimals`, `vmType`, and `metadata` with `logoURI`, `verified`, and `isNative`, and `metadata` gains the [classification labels](#stablecoin-and-tokenized-asset-labels) below. The optional `groupID` field declared on v1 is gone.
 
     ```typescript
     const currencies = groups.flat(); // [!code --] v1
@@ -200,6 +200,45 @@ The request body and the optional `x-api-key` header are the same as v1, with th
   </Accordion>
 </AccordionGroup>
 
+### Stablecoin and tokenized-asset labels
+
+v2 labels each currency in `metadata` with whether it is a stablecoin and, for tokenized real-world assets (RWAs), what kind of asset it represents and who issues it. v1 does not return these labels.
+
+```json
+{
+  "chainId": 1,
+  "address": "0x45804880de22913dafe09f4980848ece6ecbaf78",
+  "symbol": "PAXG",
+  "name": "PAX Gold",
+  "decimals": 18,
+  "vmType": "evm",
+  "metadata": {
+    "logoURI": "https://...",
+    "verified": true,
+    "isStablecoin": false,
+    "rwa": {
+      "assetType": "commodity",
+      "issuer": "Paxos Global"
+    }
+  }
+}
+```
+
+The labels are four fields in `metadata`:
+
+| Field | Description |
+| --- | --- |
+| `isStablecoin` | `true` when the token is classified as a stablecoin, including bridged and yield-bearing stablecoins, and `false` when it is classified as not one. Omitted when the token could not be classified. |
+| `rwa` | Present only when the token is classified as a tokenized real-world asset. Omitted for every other token, including tokens that could not be classified. |
+| `rwa.assetType` | `stock`, `etf`, `pre_ipo`, `commodity`, `treasury`, or `null` when the kind of asset is unknown. |
+| `rwa.issuer` | Name of the issuer of the tokenized asset, or `null` when unknown. |
+
+**How Relay derives them** - A daily sync reads CoinGecko's stablecoin and tokenized-asset categories and its list of tokenized-asset issuers, then matches each token by contract address or CoinGecko ID. Bridged copies of a token on other chains share its labels. A token that appears in an issuer's list but in no asset category gets an `rwa` object with `assetType: null`.
+
+**How labels change** - A label can take up to a day to follow a change on CoinGecko. The sync can update an asset's `assetType` or `issuer`, but it never turns `isStablecoin: true` back to `false` or removes an `rwa` object; Relay corrects a wrong label manually.
+
+**Reading the labels** - Treat a missing `isStablecoin` as unknown, not as `false`. `isStablecoin: true` does not mean the token holds a 1:1 peg: yield-bearing stablecoins such as USDY or sDAI rise in value over time. The labels describe how a token is categorized, so use them for display and filtering rather than as a statement about what backs a token.
+
 ## Field migration reference
 
 | v1 | v2 |
@@ -209,6 +248,7 @@ The request body and the optional `x-api-key` header are the same as v1, with th
 | `limit` — optional, counts groups, no maximum | Defaults to 20, maximum 100, counts currencies |
 | `tokens` — no cap | First 100 entries |
 | `depositAddressOnly` — one static filter | Eligibility for the caller's deposit-address mode |
+| No classification labels | `metadata.isStablecoin` and `metadata.rwa` |
 
 ## RelayKit
 
