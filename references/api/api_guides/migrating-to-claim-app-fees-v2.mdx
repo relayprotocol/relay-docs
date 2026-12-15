@@ -22,7 +22,7 @@ Unlike some other Relay API deprecations, v1 has no staged rate-limit reductions
 ## What breaks on January 13, 2027
 
 - **Staging requests return `404`:** Calling `POST /app-fees/{wallet}/claim` returns HTTP `404` and stages nothing. Scheduled jobs and older SDK versions fail on their first run after 00:00 UTC.
-- **Unexecuted v1 claims fail with `400`:** Submitting a claim staged through v1 before the cutoff to `POST /execute/permits/v2` (or `POST /execute/permits`) returns `400` with a retirement message. The balance is not debited.
+- **Pending v1 claims fail with `400`:** Submitting a claim staged through v1 before the cutoff to `POST /execute/permits/v2` (or `POST /execute/permits`) returns `400` with a retirement message. The balance is not debited.
 - **URL-only updates fail immediately with `400`:** Pointing an integration at `/claim/v2` while still signing the bare claim ID (`requestId`) with EIP-191 returns `400` with `errorCode: "INVALID_SIGNATURE"` on `/execute/permits/v2`.
 - **Hardcoded `/execute/permits` calls:** Jobs that post signatures to legacy `POST /execute/permits` instead of reading `step.items[0].data.post.endpoint` should switch to [`POST /execute/permits/v2`](/references/api/execute-permits-v2), because `/execute/permits` has its own [retirement timeline](/references/api/api_guides/migrating-to-quote-v3#sunset-timeline).
 - **Strict response parsers on v1:** During the deprecation window, v1 `200` responses include a top-level `deprecation` object next to `steps`. Parsers that reject unknown fields must tolerate it until they move to v2.
@@ -483,7 +483,7 @@ Backends without a JavaScript SDK sign the returned `sign` object using their la
 
 ## Contract wallets (EIP-1271) and EIP-7702
 
-Smart-contract wallets and multisigs continue to work on v2 through [EIP-1271](https://eips.ethereum.org/EIPS/eip-1271), with three requirements to verify before migrating.
+Smart-contract and multisig wallets continue to work on v2 through [EIP-1271](https://eips.ethereum.org/EIPS/eip-1271), with three requirements to verify before migrating.
 
 - **EIP-712 digest only:** Relay calls `isValidSignature(bytes32 digest, bytes signature)` on the balance-owning **`wallet`** contract and expects the magic value `0x1626ba7e`. On v2, `digest` is the EIP-712 typed-data digest of `AppFeeClaim`. Contracts or signing workflows that approve the bare EIP-191 claim ID are rejected with `400 INVALID_SIGNATURE`.
 - **Deployed on the claim's `chainId`:** Relay reads contract bytecode and calls `isValidSignature` on the claimed currency's **`chainId`** (for example Base, `8453`). Undeployed counterfactual smart accounts (ERC-6492) are not supported for app fee claims.

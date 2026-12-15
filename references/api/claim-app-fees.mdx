@@ -9,8 +9,10 @@ openapi: post /app-fees/{wallet}/claim
   is **retired on January 13, 2027 at 00:00 UTC**. Use
   [`POST /app-fees/{wallet}/claim/v2`](/references/api/claim-app-fees-v2),
   which takes the same request body and returns the claim's payout terms as
-  EIP-712 typed data to sign. From January 13, 2027 at 00:00 UTC this endpoint
-  returns `404` and claims staged through v1 can no longer be executed. See the
+  EIP-712 typed data to sign.
+
+  From January 13, 2027 at 00:00 UTC this endpoint returns `404` and claims
+  staged through v1 can no longer be executed. See the
   [migration guide](/references/api/api_guides/migrating-to-claim-app-fees-v2)
   for before/after examples, EIP-1271 details, and the migration checklist.
 </Warning>

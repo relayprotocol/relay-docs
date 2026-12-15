@@ -129,7 +129,9 @@ To withdraw your app fees, use the app fees claim API. Call [`POST /app-fees/{wa
 </Warning>
 
 <Info>
-The claim `recipient` must be a wallet address that can receive payout. The API rejects claim recipients that are Relay deposit addresses, the zero address, well-known burn addresses, or otherwise unresolvable targets with `400 Invalid destination chain and/or recipient` — both when authorizing the claim and when submitting the signed permit. Claim recipients are also checked against Relay's [wallet screening](/security/transaction-screening) at both points, and a blocked recipient is rejected with `400` and `errorCode: "BLOCKED_WALLET_ADDRESS"`. Omit `recipient` to default to the wallet that owns the balance. Staged claims expire after 10 minutes; `/execute/permits/v2` rejects an expired claim and the claim must be prepared again.
+The claim `recipient` is required in the raw API request body and must be a wallet address that can receive payout. The API rejects claim recipients that are Relay deposit addresses, the zero address, well-known burn addresses, or otherwise unresolvable targets with `400 Invalid destination chain and/or recipient` — both when authorizing the claim and when submitting the signed permit.
+
+Claim recipients are also checked against Relay's [wallet screening](/security/transaction-screening) at both points, and a blocked recipient is rejected with `400` and `errorCode: "BLOCKED_WALLET_ADDRESS"`. In the Relay SDK, you can omit `recipient` to default to the wallet that owns the balance. Staged claims expire after 10 minutes; `/execute/permits/v2` rejects an expired claim and the claim must be prepared again.
 </Info>
 
 <CodeGroup>

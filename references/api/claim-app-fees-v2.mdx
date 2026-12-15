@@ -13,8 +13,9 @@ openapi: post /app-fees/{wallet}/claim/v2
   it with `eth_signTypedData_v4` and send `steps[0].items[0].data.post.body`
   (which carries `kind: "claim"` and `requestId`) to
   [`/execute/permits/v2`](/references/api/execute-permits-v2) with the signature
-  as the `signature` query parameter. A claim expires 10 minutes after staging
-  and can be executed once. Upgrading from
-  [`POST /app-fees/{wallet}/claim`](/references/api/claim-app-fees)? See the
-  [migration guide](/references/api/api_guides/migrating-to-claim-app-fees-v2).
+  as the `signature` query parameter.
+
+  A claim expires 10 minutes after staging and can be executed once. Upgrading
+  from [`POST /app-fees/{wallet}/claim`](/references/api/claim-app-fees)? See
+  the [migration guide](/references/api/api_guides/migrating-to-claim-app-fees-v2).
 </Note>
