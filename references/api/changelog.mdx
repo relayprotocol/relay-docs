@@ -3,6 +3,10 @@ title: "API Changelog"
 description: "Record of breaking changes, deprecations, and notable additions to the Relay API"
 ---
 
+## {NOTICE_DATE} — Legacy fields on the withdrawal `409 WITHDRAWAL_IN_PROGRESS` deprecated
+
+**Deprecated** — `POST /withdrawals/request`: when another withdrawal holds the same (chain, owner, currency) balance, the `409` response carries `errorCode: "WITHDRAWAL_IN_PROGRESS"` and the in-flight job's id in `errorData.existingJobId`, matching the standard error shape. The legacy `code` and top-level `existingJobId` fields on this response are deprecated as of today and are **removed on {RETIREMENT_DATE}**. Read `errorCode` and `errorData.existingJobId` instead. Other responses from this endpoint are unchanged. See [Programmatic Withdrawals](/references/protocol/guides/withdrawals#step-5-execute).
+
 ## 2026-12-14 — App-fee claim v2 with EIP-712 signing; v1 deprecated
 
 **Added** — [`POST /app-fees/{wallet}/claim/v2`](/references/api/claim-app-fees-v2): a new app-fee claim endpoint whose authorization step returns EIP-712 typed data (`primaryType: "AppFeeClaim"`) binding the claim's **`wallet`**, **`recipient`**, **`chainId`**, **`currency`**, **`amount`**, **`nonce`** (the single-use claim id), and **`expiry`**. The request body — `chainId`, `currency`, `recipient`, optional `amount` — is identical to v1. The returned step posts to [`/execute/permits/v2`](/references/api/execute-permits-v2) with `kind: "claim"`, and `/execute/permits/v2` verifies the signature as typed data (EIP-1271 for contract wallets, `ecrecover` fallback for EIP-7702 delegated EOAs). Bad signatures are rejected with `400` and `errorCode: "INVALID_SIGNATURE"`. See [App Fees — withdrawing your off-chain balance](/features/app-fees#withdraw-your-off-chain-balance).
