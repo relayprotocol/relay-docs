@@ -23,6 +23,8 @@ Relay Status Websockets specifically stream transaction statuses for both cross 
 | failure    | fill failed                                             |
 | refund     | refunded                                                |
 
+Only `success` and `refund` are final. A `failure` can still move back to `pending` on a retry or on to `refund`, so keep the subscription open after `failure`. The exception is a `failure` whose `refundFailReason` holds a reason rather than `"N/A"` or `null`, after which no automatic refund follows; see [Get Status](/references/api/get-intents-status-v3) for the full lifecycle.
+
 ## Integrating Relay Websockets
 
 Refer to the guide below on how to integrate the websocket into your application. You may also refer to the [websocket reference](/references/websockets/intent-status) for more details.
@@ -144,6 +146,8 @@ wss.on("open", function open() {
 
   wss.on("message", function incoming(data) {
     console.log("Message received: ", JSON.stringify(JSON.parse(data)));
+
+    // Do not close the socket on `failure`: the request can still move to `pending` or `refund`.
 
     // When the connection is ready, subscribe to the top-bids event
     if (JSON.parse(data).status === "ready") {
