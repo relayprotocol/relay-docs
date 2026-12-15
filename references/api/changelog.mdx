@@ -3,6 +3,12 @@ title: "API Changelog"
 description: "Record of breaking changes, deprecations, and notable additions to the Relay API"
 ---
 
+## 2026-12-15 — `errorData` documented on `POST /quote/v3` `400` errors only
+
+**Fixed** — `POST /quote/v3`: the public OpenAPI schema no longer lists `errorData` on `401`, `403`, `415`, `429`, `500`, and `503` responses. Those statuses never carried `errorData` at runtime; the `400` schema still documents it as `{ revert } | { maxAmountUsd }`. The correction brings the OpenAPI spec in line with the [Handling Quote Errors](/references/api/api_core_concepts/handling-errors#contract-revert-details) page, which already stated that `errorData` only appears on `400` responses. Clients generated from the OpenAPI spec will see `errorData` drop from non-`400` error types on this route; runtime responses are unchanged.
+
+**Fixed** — `POST /execute/permits/v2`: the `5xx` response schema no longer lists `errorData`. That route's `4xx` schema defines its own `errorData` and is unchanged. Runtime responses are unchanged.
+
 ## 2026-12-14 — App-fee claim v2 with EIP-712 signing; v1 deprecated
 
 **Added** — [`POST /app-fees/{wallet}/claim/v2`](/references/api/claim-app-fees-v2): a new app-fee claim endpoint whose authorization step returns EIP-712 typed data (`primaryType: "AppFeeClaim"`) binding the claim's **`wallet`**, **`recipient`**, **`chainId`**, **`currency`**, **`amount`**, **`nonce`** (the single-use claim id), and **`expiry`**. The request body — `chainId`, `currency`, `recipient`, optional `amount` — is identical to v1. The returned step posts to [`/execute/permits/v2`](/references/api/execute-permits-v2) with `kind: "claim"`, and `/execute/permits/v2` verifies the signature as typed data (EIP-1271 for contract wallets, `ecrecover` fallback for EIP-7702 delegated EOAs). Bad signatures are rejected with `400` and `errorCode: "INVALID_SIGNATURE"`. See [App Fees — withdrawing your off-chain balance](/features/app-fees#withdraw-your-off-chain-balance).
