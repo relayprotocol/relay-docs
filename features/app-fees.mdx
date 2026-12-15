@@ -122,10 +122,10 @@ To withdraw your app fees, use the app fees claim API. Call [`POST /app-fees/{wa
 
 <Warning>
   [`POST /app-fees/{wallet}/claim`](/references/api/claim-app-fees) (v1) is
-  deprecated as of December 14, 2026 and is retired on January 13, 2027. Its
-  signature covers only the random claim id, not the payout terms. Migrate
-  server-side callers to `/claim/v2` before the sunset date; the request body
-  is unchanged.
+  deprecated as of December 14, 2026 and is retired on January 13, 2027 at
+  00:00 UTC. Migrate to `/claim/v2` (or upgrade `@relayprotocol/relay-sdk` to
+  `9.3.0` or later) before the sunset date; the request body is unchanged. See
+  the [migration guide](/references/api/api_guides/migrating-to-claim-app-fees-v2).
 </Warning>
 
 <Info>
@@ -213,7 +213,14 @@ const { data } = await getClient().actions.claimAppFees({
 ```
 </CodeGroup>
 
-If you're using the API directly, you can then send a request to `/execute/permits/v2` with the `requestId` and `signature` to claim your fees. A bad or altered signature is rejected with `400` and `errorCode: "INVALID_SIGNATURE"`; an expired claim is rejected with `400 Claim request inexistent or expired`. An example request would be:
+If you're using the API directly, sign the step's typed data with the wallet that owns the balance. With viem:
+
+```typescript viem
+const { domain, types, primaryType, value } = steps[0].items[0].data.sign;
+const signature = await walletClient.signTypedData({ account, domain, types, primaryType, message: value });
+```
+
+Then send the step's `post.body` (`steps[0].items[0].data.post.body`, which holds `kind: "claim"` and the claim's `requestId`) to `/execute/permits/v2` with the signature as the `signature` query parameter. A bad or altered signature is rejected with `400` and `errorCode: "INVALID_SIGNATURE"`; an expired claim is rejected with `400 Claim request inexistent or expired`. An example request would be:
 
 ```bash cURL
 curl -X POST \
