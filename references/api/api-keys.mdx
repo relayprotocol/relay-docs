@@ -80,19 +80,24 @@ The following limits apply per App. All API keys in the App share these limits:
 
 Higher limits are available on request. They apply per App:
 
-| Endpoint               | Limit                                                                                                       |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `/quote`               | 50 requests per second                                                                                      |
-| `/requests/v3`         | 20 requests per second                                                                                      |
-| `/published-requests`  | 20 requests per second                                                                                      |
-| `/requests`            | 5 requests per second                                                                                       |
-| `/transactions/status` | 10 requests per second                                                                                      |
-| `/authorize`           | 5 requests per minute per `(App, wallet)`, with a 30 requests per minute aggregate ceiling per App           |
-| Other endpoints        | 200 requests per minute                                                                                     |
+| Endpoint                                     | Limit                                                                                                       |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `/quote`                                     | 50 requests per second                                                                                      |
+| `/requests/v3`                               | 20 requests per second                                                                                      |
+| `/published-requests`                        | 20 requests per second                                                                                      |
+| `/requests`                                  | 5 requests per second                                                                                       |
+| `/transactions/status`                       | 10 requests per second                                                                                      |
+| `/currencies/token/price/v2`                 | 600 requests per minute                                                                                     |
+| `/chains/:chainId/currencies/:address`       | 600 requests per minute                                                                                     |
+| `/chains/:chainId/currencies/:address/chart` | 600 requests per minute                                                                                     |
+| `/authorize`                                 | 5 requests per minute per `(App, wallet)`, with a 30 requests per minute aggregate ceiling per App          |
+| Other endpoints                              | 200 requests per minute                                                                                     |
 
 `/requests/v3` has its own 20 rps bucket, separate from `/requests`. `/published-requests` has a separate bucket with the same limits listed above as `/requests/v3`; traffic to either endpoint does not consume the other's allowance.
 
 The two endpoints return different requests. [Get Requests](/references/api/get-requests) returns your own requests plus requests created without an API key, and [Get Published Requests](/references/api/get-published-requests) returns a public subset across integrators.
+
+[`GET /currencies/token/price/v2`](/references/api/get-token-price-v2), `GET /chains/:chainId/currencies/:address`, and `GET /chains/:chainId/currencies/:address/chart` each have their own bucket; traffic to one does not consume another's allowance. The deprecated [`GET /currencies/token/price`](/references/api/get-token-price) is not covered by this bucket — see its page for the current limit.
 
 `/authorize` is bucketed by the `wallet` field in the request body alongside your App, so concurrent authorizations from different end-users don't compete for the same bucket. The aggregate per-App ceiling still applies across all wallets and bounds total volume of the on-chain authorization path.
 
