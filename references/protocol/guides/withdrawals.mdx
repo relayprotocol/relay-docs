@@ -173,7 +173,7 @@ curl -X POST "https://api.relay.link/withdrawals/request" \
   }'
 ```
 
-Success returns `{ "jobId": "…", "status": "processing" }`. Only one withdrawal per (chain, owner, currency) balance can be in flight at a time — a second request returns a `409` with `errorCode: "WITHDRAWAL_IN_PROGRESS"` and the in-flight job's id in `errorData.existingJobId`. Poll that job instead:
+A successful request returns `{ "jobId": "…", "status": "processing" }`. Only one withdrawal per (chain, owner, currency) balance can be in flight at a time. A second request returns a `409` with `errorCode: "WITHDRAWAL_IN_PROGRESS"` and the in-flight job's id in `errorData.existingJobId` so you can poll that job instead:
 
 ```json
 {
