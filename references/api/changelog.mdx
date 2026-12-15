@@ -3,6 +3,14 @@ title: "API Changelog"
 description: "Record of breaking changes, deprecations, and notable additions to the Relay API"
 ---
 
+## 2026-12-15 — `GET /requests/v3` returns `REQUEST_NOT_OWNED` for request ID lookups
+
+**Behavior change** — `GET /requests/v3`: looking up another integrator's request by **`id`** or by a request ID passed to **`term`** (including deposit-address quote IDs resolved to their first payment) now returns `403` with `errorCode: "REQUEST_NOT_OWNED"`, `message: "Your key does not have access to this request."`, and `cache-control: private, no-store`. Previously these lookups returned `200` with `{ "requests": [] }`, while only transaction-hash lookups (`depositTxHash`, `fillTxHash`, `refundTxHash`, and transaction hashes in `term`) returned `403 REQUEST_NOT_OWNED`.
+
+The `403` response applies when **`id`** is the sole non-empty lookup parameter, or when a request ID is passed to **`term`** without `id`, `depositTxHash`, `fillTxHash`, or `refundTxHash`, and every other query parameter is in the allowed set (`apiKeyId`, `appId`, `privateChainsToInclude`, `limit`, `includeTotal`, `includeAuthenticatedData`, `includePendingRequests`, `sortBy`, `sortDirection`). Combining `id` with another lookup parameter, adding extra filters (such as `status`, `user`, `originChainId`, `filters`, `includeChildRequests`, or `continuation`), searching wallets or addresses with `term`, passing empty lookup values, querying unknown IDs or requests not yet indexed, or looking up your own pending request without `includePendingRequests=true` still returns `200` with an empty `requests` array.
+
+When you receive `403` with `errorCode: "REQUEST_NOT_OWNED"`, stop polling for that request, authenticate with an API key owned by the request's integrator, or use [Get Published Requests](/references/api/get-published-requests) to read public terminal requests across integrators. If your HTTP client throws on non-`2xx` responses and queries request IDs that may belong to other integrators, handle `403` with `REQUEST_NOT_OWNED` explicitly. See [Get Requests](/references/api/get-requests).
+
 ## 2026-12-15 — `errorData` documented on `POST /quote/v3` `400` errors only
 
 **Fixed** — `POST /quote/v3`: the public OpenAPI schema no longer lists `errorData` on `401`, `403`, `415`, `429`, `500`, and `503` responses. Those statuses never carried `errorData` at runtime; the `400` schema still documents it as `{ revert } | { maxAmountUsd }`. The correction brings the OpenAPI spec in line with the [Handling Quote Errors](/references/api/api_core_concepts/handling-errors#contract-revert-details) page, which already stated that `errorData` only appears on `400` responses. Clients generated from the OpenAPI spec will see `errorData` drop from non-`400` error types on this route; runtime responses are unchanged.

@@ -7,7 +7,9 @@ openapi: get /requests/v3
 import GaslessRequestIdentity from "/snippets/GaslessRequestIdentity.mdx";
 
 <Note>
-  `GET /requests/v3` returns requests created with any of your integrator's API keys, plus requests created without an API key. Other integrators' requests aren't included, and looking one up by transaction hash returns `403` with `REQUEST_NOT_OWNED`. To read requests across integrators, use [Get Published Requests](/references/api/get-published-requests).
+  `GET /requests/v3` returns requests created with any of your integrator's API keys, plus requests created without an API key. Looking up another integrator's request by `id`, `depositTxHash`, `fillTxHash`, `refundTxHash`, or a request ID or transaction hash in `term` returns `403` with `errorCode: "REQUEST_NOT_OWNED"`.
+
+  Unknown values and requests not yet indexed still return `200` with an empty `requests` array, so you can stop polling on `REQUEST_NOT_OWNED`. To read requests across integrators, use [Get Published Requests](/references/api/get-published-requests).
 
   Pending requests are returned only with `includePendingRequests=true`. Authenticated fields such as `data.referrer` and `data.appId` are returned only with `includeAuthenticatedData=true`, and only for your own requests.
 </Note>
