@@ -3,9 +3,9 @@ title: "API Changelog"
 description: "Record of breaking changes, deprecations, and notable additions to the Relay API"
 ---
 
-## {NOTICE_DATE} — Legacy fields on the withdrawal `409 WITHDRAWAL_IN_PROGRESS` deprecated
+## 2026-12-16 — Legacy fields on the withdrawal `409 WITHDRAWAL_IN_PROGRESS` deprecated
 
-**Deprecated** — `POST /withdrawals/request`: when another withdrawal holds the same (chain, owner, currency) balance, the `409` response carries `errorCode: "WITHDRAWAL_IN_PROGRESS"` and the in-flight job's id in `errorData.existingJobId`, matching the standard error shape. The legacy `code` and top-level `existingJobId` fields on this response are deprecated as of today and are **removed on {RETIREMENT_DATE}**. Read `errorCode` and `errorData.existingJobId` instead. Other responses from this endpoint are unchanged. See [Programmatic Withdrawals](/references/protocol/guides/withdrawals#step-5-execute).
+**Deprecated** — `POST /withdrawals/request`: when another withdrawal holds the same (chain, owner, currency) balance, the `409` response carries `errorCode: "WITHDRAWAL_IN_PROGRESS"` and the in-flight job's id in `errorData.existingJobId`, matching the standard error shape. The legacy `code` and top-level `existingJobId` fields on this response are deprecated as of today and are **removed on January 15, 2027**. Read `errorCode` and `errorData.existingJobId` instead. Other responses from this endpoint are unchanged. See [Programmatic Withdrawals](/references/protocol/guides/withdrawals#step-5-execute).
 
 ## 2026-12-14 — App-fee claim v2 with EIP-712 signing; v1 deprecated
 
