@@ -23,7 +23,7 @@ Relay Status Websockets specifically stream transaction statuses for both cross 
 | failure    | fill failed                                             |
 | refund     | refunded                                                |
 
-Only `success` and `refund` are final. A `failure` can still move back to `pending` on a retry or on to `refund`, so keep the subscription open after `failure`. The exception is a `failure` with `refundFailReason` set, after which no automatic refund follows; see [Get Status](/references/api/get-intents-status-v3) for the full lifecycle.
+Only `success` and `refund` are final. A `failure` can still move back to `pending` on a retry or on to `refund`, so keep the subscription open after `failure`. The exception is a `failure` whose `refundFailReason` holds a reason rather than `"N/A"` or `null`, after which no automatic refund follows; see [Get Status](/references/api/get-intents-status-v3) for the full lifecycle.
 
 ## Integrating Relay Websockets
 
