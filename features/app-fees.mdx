@@ -222,7 +222,7 @@ const { domain, types, primaryType, value } = steps[0].items[0].data.sign;
 const signature = await walletClient.signTypedData({ account, domain, types, primaryType, message: value });
 ```
 
-Then send the step's `post.body` (`steps[0].items[0].data.post.body`, which holds `kind: "claim"` and the claim's `requestId`) to `/execute/permits/v2` with the signature as the `signature` query parameter. A bad or altered signature is rejected with `400` and `errorCode: "INVALID_SIGNATURE"`; an expired claim is rejected with `400 Claim request inexistent or expired`. An example request would be:
+Then send the step's `post.body` (`steps[0].items[0].data.post.body`, which holds `kind: "claim"` and the claim's `requestId`) to `/execute/permits/v2` with your signature in the `signature` query parameter. Relay rejects a bad or altered signature with `400` and `errorCode: "INVALID_SIGNATURE"`, and rejects an expired claim with `400 Claim request inexistent or expired`. For example:
 
 ```bash cURL
 curl -X POST \
