@@ -4,13 +4,18 @@ description: "Stage an app-fee claim and return the EIP-712 typed data the fee w
 openapi: post /app-fees/{wallet}/claim/v2
 ---
 
+[What are app fees?](/features/app-fees)
+
 <Note>
   `POST /app-fees/{wallet}/claim/v2` returns a single `authorize` step whose
   `sign` block is EIP-712 typed data (`primaryType: "AppFeeClaim"`) binding the
   wallet, recipient, chain, currency, amount, single-use nonce, and expiry. Sign
-  it with `eth_signTypedData_v4` and submit the signature to
-  [`/execute/permits/v2`](/references/api/execute-permits-v2) with
-  `kind: "claim"` and `requestId` set to the step's `requestId`. Upgrading from
-  [`POST /app-fees/{wallet}/claim`](/references/api/claim-app-fees)? The request
-  body is unchanged — only the signature mechanism and the endpoint path differ.
+  it with `eth_signTypedData_v4` and send `steps[0].items[0].data.post.body`
+  (which carries `kind: "claim"` and `requestId`) to
+  [`/execute/permits/v2`](/references/api/execute-permits-v2) with the signature
+  as the `signature` query parameter.
+
+  A claim expires 10 minutes after staging and can be executed once. Upgrading
+  from [`POST /app-fees/{wallet}/claim`](/references/api/claim-app-fees)? See
+  the [migration guide](/references/api/api_guides/migrating-to-claim-app-fees-v2).
 </Note>
