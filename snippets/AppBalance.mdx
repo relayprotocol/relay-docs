@@ -2,11 +2,15 @@
 
 There are two ways to deposit funds to your app balance:
 
-### Option 1: Use the Relay App UI
+### Option 1: Use the Relay Dashboard
 
-The simplest way to deposit funds is through the [Relay App Balance UI](https://www.relay.link/app-balance). This provides a user-friendly interface for managing your balance.
+The simplest way to deposit funds is from the [Balances page](https://dashboard.relay.link/balance) in the Relay Dashboard:
 
-### Option 2: Direct On-Chain Deposit
+1. Sign in to the [Relay Dashboard](https://dashboard.relay.link) and open **Balances** in the sidebar.
+2. Select your App and Fee Sponsorship Wallet. If you haven't linked one yet, click **Link wallet for Fee Sponsorship** (requires the **Admin** role) and sign the ownership message in your wallet — no gas required.
+3. Click **Deposit**, connect your wallet, enter an amount in **Base USDC**, and confirm the transaction in your wallet.
+
+### Option 2: Direct Onchain Deposit
 
 You can programmatically fund your app balance through the Base address below. This app-balance flow uses a direct transfer to a solver address, not a Relay Protocol Depository deposit. Appending specific calldata identifies the account to credit.
 
@@ -84,7 +88,7 @@ const hash = await walletClient.sendTransaction({
 
 ## Checking Your App Balance
 
-Verify your available balance using the [Get App Fee Balances](/references/api/get-app-fee-balances) API:
+View your current balance on the [Balances page](https://dashboard.relay.link/balance) in the Relay Dashboard, or query it programmatically with the [Get App Fee Balances](/references/api/get-app-fee-balances) API:
 
 <CodeGroup>
 ```bash Request
