@@ -7,9 +7,9 @@ openapi: get /requests/v3
 import GaslessRequestIdentity from "/snippets/GaslessRequestIdentity.mdx";
 
 <Note>
-  `GET /requests/v3` returns requests created with any of your integrator's API keys, plus requests created without an API key. Looking up another integrator's request by `id`, `depositTxHash`, `fillTxHash`, `refundTxHash`, or a request ID or transaction hash in `term` returns `403` with `errorCode: "REQUEST_NOT_OWNED"`.
+  `GET /requests/v3` returns requests created with any of your integrator's API keys, plus requests created without an API key. Looking up another integrator's request by `id`, `depositTxHash`, `fillTxHash`, `refundTxHash`, or a request ID or transaction hash in `term` returns `403` with `errorCode: "REQUEST_NOT_OWNED"` when no additional filters (such as `status`, `user`, or `originChainId`) are set and `id` is not combined with another lookup parameter.
 
-  Unknown values and requests not yet indexed still return `200` with an empty `requests` array, so you can stop polling on `REQUEST_NOT_OWNED`. To read requests across integrators, use [Get Published Requests](/references/api/get-published-requests).
+  Lookups with additional filters, unknown values, or requests not yet indexed return `200` with an empty `requests` array when no accessible request matches, so you can stop polling when you receive `REQUEST_NOT_OWNED`. To read requests across integrators, use [Get Published Requests](/references/api/get-published-requests).
 
   Pending requests are returned only with `includePendingRequests=true`. Authenticated fields such as `data.referrer` and `data.appId` are returned only with `includeAuthenticatedData=true`, and only for your own requests.
 </Note>
