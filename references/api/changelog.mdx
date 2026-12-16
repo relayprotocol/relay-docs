@@ -5,7 +5,7 @@ description: "Record of breaking changes, deprecations, and notable additions to
 
 ## 2026-12-16 — `baseFees` always returned on `GET /chains`
 
-**Behavior change** — `GET /chains`: the **`baseFees`** object (`{ withdrawal, deposit }`, in bps) is now always returned on every chain entry and on every `erc20Currencies[]` entry. Previously the field could be omitted. Values are unchanged from how `baseFees` was computed before, and the sibling `withdrawalFee` and `depositFee` fields are unchanged. Clients that treated `baseFees` as optional can now rely on it being present.
+**Behavior change** — `GET /chains`: each chain and `erc20Currencies[]` entry now always includes the **`baseFees`** object (`{ withdrawal, deposit }`, in bps), which the response could previously omit. The `baseFees` values use the same calculation as before, and the sibling `withdrawalFee` and `depositFee` fields are unchanged. If you treated `baseFees` as optional, you can now rely on it being present.
 
 ## 2026-12-15 — `errorData` documented on `POST /quote/v3` `400` errors only
 
