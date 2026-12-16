@@ -77,7 +77,7 @@ The Depository contracts on EVM and Solana chains are designed with minimal trus
 
 - **Non-upgradable** — Contract logic cannot change after deployment
 - **Single authority** — Only the registered Allocator can authorize fund movements. The Allocator address can only be changed by the contract **owner**, which is the [Security Council](/references/protocol/components/security-council) multisig
-- **Audited** — Reviewed by [Spearbit](/references/protocol/security) (February 2025) and [Certora](/references/protocol/security) (June 2025). The broader Settlement Protocol, including Depository flows, was later audited by [Zellic](/references/protocol/security) in November 2025.
+- **Audited** — The Solana Depository and forwarder programs were audited by [Certora](/references/protocol/security#audits) (June 2025), and both the EVM and Solana Depository contracts were audited as part of the Settlement Protocol assessment by [Zellic](/references/protocol/security#audits) (November 2025).
 
 On [Bitcoin](#bitcoin) and [TON](#ton), the Depository is a wallet address, so these contract properties do not apply. There is no contract logic to upgrade, no on-chain Allocator registry, and the audits above cover the contracts, not the wallet key custody. On those chains, the Allocator's checks run on the Relay Chain and inside its signer, not on the destination chain, and the funds are protected by the custody of the signing key: it lives in a TEE and MPC controls the signing logic.
 
