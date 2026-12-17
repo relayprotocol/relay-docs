@@ -851,7 +851,7 @@ curl -X GET "https://api.relay.link/requests/v3?depositAddress=DEPOSIT_ADDRESS&i
   -H "x-api-key: YOUR_API_KEY"
 ```
 
-Pass `includePendingRequests=true` so the response includes requests that are still in progress. Without it, `GET /requests/v3` returns only requests in a final status, so an empty list does not mean that no deposit arrived. Only the API key that created the quote can see its pending requests.
+Pass `includePendingRequests=true` so the response includes requests that are still in progress. Without it, `GET /requests/v3` returns only requests in a final status, so an empty list does not mean that no deposit arrived. Poll with the API key that created the quote so you can always read its pending requests.
 
 With the flag, the response lists one entry in `requests` per deposit that Relay detected, and an empty list before the first deposit. For each entry, read these fields:
 
