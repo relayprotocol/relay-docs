@@ -34,6 +34,7 @@ jobs:
           plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
           plugins: 'code-review@claude-code-plugins'
           github_token: ${{ github.token }}
+          allowed_bots: 'amp-for-github'
           track_progress: true
           use_sticky_comment: true
           include_fix_links: true
