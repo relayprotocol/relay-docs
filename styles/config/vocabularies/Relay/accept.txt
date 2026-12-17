@@ -120,6 +120,7 @@ tx(s)?
 ABIs
 ANDed
 [Aa]ppchain(s)?
+Asterium
 Bitnest
 [Bb]locklisted
 [Bb]roadcastable
@@ -138,6 +139,7 @@ Kai
 [Mm]ultiplicatively
 [Nn]eobank(s)?
 NFT(s)?
+Oplatym
 [Oo]verpayment(s)?
 [Pp]ausable
 Perps
