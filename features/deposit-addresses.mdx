@@ -5,81 +5,95 @@ description: "Bridge or swap assets by sending funds to a deposit address, with 
 
 import { SolverCurrencies } from "/snippets/SolverCurrencies.mdx";
 
-Deposit addresses let users bridge or swap tokens by sending funds to an address, without connecting a wallet to your application. You request a quote with **`useDepositAddress: true`**, and the user transfers funds to the returned address. Relay detects the deposit and tracks execution, and a solver fills the order on the destination chain.
+Deposit addresses let users bridge or swap tokens by sending funds to an address without connecting a wallet to your application. You request a quote with **`useDepositAddress: true`**, and the user transfers funds to the returned address. Relay detects the deposit and tracks execution, and a solver fills the order on the destination chain.
 
-This makes deposit addresses a good fit for CEX withdrawals, fiat onramps, and headless systems where the sender can't sign transactions. The user just sends to an address, with the same UX as a normal transfer.
+Deposit addresses work well for CEX withdrawals, fiat onramps, and headless systems where the sender cannot sign transactions. The user sends funds to an address just like a normal transfer.
+
+<Info>
+Some quotes return a legacy deposit address instead. Legacy deposit addresses are being retired. See [Legacy Deposit Addresses](#legacy-deposit-addresses) to check which one you received.
+</Info>
+
+---
 
 ## How It Works
 
-1. **Quote** — Request a quote with `useDepositAddress: true`. The response includes a `requestId`, and its deposit step carries a `depositAddress` object with the `address` to fund and its `type` (`open` or `strict`).
-2. **Deposit** — The user sends funds to the deposit address, from a wallet or an exchange withdrawal.
-3. **Detect and sweep** — Relay detects the deposit and moves the funds into the [Relay Depository](/references/protocol/components/depository). An `EXACT_INPUT` address prices the order for what actually arrived. An `EXACT_OUTPUT` address checks the deposit against the quote.
-4. **Fill** — For cross-chain orders, a solver uses its own liquidity to deliver the output to the recipient. Same-chain swaps execute on the deposit chain.
+1. **Quote:** Request a quote from `POST /quote/v3` with your API key, **`useDepositAddress: true`**, and a refund path (**`refundTo`**, **`recoveryAddress`**, or both). The response includes a `requestId`, and its deposit step carries a `depositAddress` object (with the `address` to fund and its `type`, `open` or `strict`) plus a `depositAddressId` that identifies the address.
+2. **Deposit:** The user sends funds to the deposit address from a wallet or an exchange withdrawal.
+3. **Detect and sweep:** Relay detects the deposit and moves the funds into the [Relay Depository](/references/protocol/components/depository). An `EXACT_INPUT` address prices the order for what arrived, while an `EXACT_OUTPUT` address checks the deposit against the quote.
+4. **Fill:** For cross-chain orders, a solver uses its own liquidity to deliver the output to the recipient. Same-chain swaps execute on the deposit chain.
 
 See [Deposit Addresses](/references/protocol/components/deposit-addresses) in the Relay Protocol docs for how Relay sweeps deposits into the Depository.
 
 ### Key Parameters
 
-The deposit-address parameters for `POST /quote/v3` are below; see [Get Quote](/references/api/get-quote-v3) for the full list.
+Deposit-address quotes require an [API key](/references/api/api-keys). The deposit-address parameters for `POST /quote/v3` are below; see [Get Quote](/references/api/get-quote-v3) for the full list.
 
-| Parameter | Type | Details |
+| Parameter | Type | Description |
 |---|---|---|
-| `useDepositAddress` | boolean | Set to `true` to receive a deposit address instead of transaction calldata. |
-| `user` | address | The user address for the quote. Can be any valid address, including the zero address. |
-| `recipient` | address | The address that receives funds on the destination chain. |
-| `refundTo` | address | **Required.** The origin-chain address that receives refunds. Set it to the origin chain's native-currency address (EVM `0x0000000000000000000000000000000000000000`, Bitcoin `bc1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqmql8k8`, Solana `11111111111111111111111111111111`) to refund the original sender instead. See [Refund Behavior](#refund-behavior). |
-| `recoveryAddress` | address | Optional. An origin-chain wallet you control that can withdraw funds Relay can't refund automatically. See [`recoveryAddress`](#recoveryaddress). |
-| `tradeType` | string | `EXACT_INPUT` fills whatever amount arrives at the current rate. `EXACT_OUTPUT` delivers a fixed output and expects the quoted input amount. `EXPECTED_OUTPUT` is not supported. |
-| `amount` | string | The quoted amount in the origin token's smallest unit. For `EXACT_INPUT`, the user can send a different amount. |
-| `strict` | boolean | Set to `true` for a single-use address. Omit or set to `false` for a reusable address. |
+| **useDepositAddress** | boolean | Set to `true` to receive a deposit address instead of transaction calldata. |
+| **user** | address | The user address for the quote. Any valid address works, including the zero address. |
+| **recipient** | address | The address that receives funds on the destination chain. |
+| **refundTo** | address | The origin-chain address that receives automatic refunds. Set it to the origin chain's native-currency address (EVM `0x0000000000000000000000000000000000000000`, Bitcoin `bc1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqmql8k8`, Solana `11111111111111111111111111111111`, TON `EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c`, Tron `T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb`) to refund the wallet that sent the deposit instead, and add a `recoveryAddress`. Required for `EXACT_OUTPUT`. See [Refunds and Recovery](#refunds-and-recovery). |
+| **recoveryAddress** | address | An origin-chain wallet you control that can withdraw funds Relay does not refund automatically. Required when `refundTo` is omitted or is the native-currency address. See [Recovery](#recovery). |
+| **tradeType** | string | `EXACT_INPUT` fills whatever amount arrives at the current rate. `EXACT_OUTPUT` delivers a fixed output and expects the quoted input amount. |
+| **amount** | string | For `EXACT_INPUT`, the input amount in the origin token's smallest unit (the user can send a different amount). For `EXACT_OUTPUT`, the output amount in the destination token's smallest unit. |
+| **strict** | boolean | Set to `true` for a single-use address. Omit or set to `false` for a reusable address. |
+
+Set **`refundTo`**, **`recoveryAddress`**, or both. See [Choose a Refund Path](#choose-a-refund-path) for which combination fits your users.
 
 ### Address Reuse
 
-An **open** address accepts any number of deposits. Each deposit fills to the same destination chain, currency, and recipient, with the fee settings from the original quote.
+An **open** address accepts any number of deposits. Each deposit fills to the same destination chain, currency, and recipient using the fee settings from the original quote.
 
-A **strict** address accepts one deposit. Relay refunds any later deposit to `refundTo`. Use strict addresses for single-use payment instructions, such as one address per invoice.
+A **strict** address accepts one deposit. Relay refunds any later deposit to **`refundTo`**, or holds it for recovery when the quote has no `refundTo`. Use strict addresses for single-use payment instructions, such as one address per invoice.
+
+---
 
 ## Open vs Strict Deposit Addresses
 
-Two settings control how a deposit address behaves. `strict` decides whether the address is reusable. `tradeType` decides how Relay handles a deposit that doesn't match the quote.
+Two settings control how a deposit address behaves. **`strict`** controls whether the address is reusable, and **`tradeType`** controls how Relay handles a deposit that does not match the quote.
 
 ### Open Deposit Addresses
 
-Open deposit addresses are the default. They're reusable and tolerate user variability, so they suit general-purpose integrations and per-user addresses.
+Open deposit addresses are the default. Because they are reusable and tolerate user variability, they suit general-purpose integrations and per-user addresses.
 
 - Use `tradeType: "EXACT_INPUT"`.
-- The user can send any amount, and any [supported token](#supported-currencies) on the address's chain.
+- Users can send any amount and any [supported token](#supported-currencies) on the address's chain.
 
 ### Strict Deposit Addresses
 
 Strict deposit addresses accept one deposit and then stop filling. They suit payment flows that need one predictable outcome per address, such as checkouts and invoices.
 
 - Set `strict: true` in your `/quote/v3` request.
-- With `tradeType: "EXACT_INPUT"`, the first deposit fills at the current rate, whatever its amount.
-- With `tradeType: "EXACT_OUTPUT"`, the recipient gets exactly the quoted output. The deposit must be the quoted token and at least the quoted amount. `EXACT_OUTPUT` addresses are always single-use.
+- With `tradeType: "EXACT_INPUT"`, the first deposit fills at the current rate regardless of amount.
+- With `tradeType: "EXACT_OUTPUT"`, the recipient gets the exact quoted output, and the deposit must be the quoted token and at least the quoted amount. `EXACT_OUTPUT` addresses are always single-use, even without `strict: true`, and require a **`refundTo`**.
 
 ### Comparison
 
-How Relay handles each kind of deposit:
+This table shows how Relay handles each kind of deposit:
 
 | Deposit | `EXACT_INPUT` | `EXACT_OUTPUT` |
 |---|---|---|
 | Quoted token and amount | Fills | Fills |
 | More than quoted | Fills the full amount at the current rate | Fills the quoted output and refunds the surplus |
-| Less than quoted | Fills the smaller amount at the current rate. Refunds it if it's too small to cover fees | Refunds the full deposit. The address still accepts a correct deposit |
+| Less than quoted | Fills the smaller amount at the current rate. Refunds it if it is too small to cover fees | Refunds the full deposit. The address still accepts a correct deposit |
 | Different supported token | Requotes in the token received and fills | Refunds the full deposit |
 | Unsupported token | Not processed. The funds may not be recoverable. See [Supported Currencies](#supported-currencies) | Not processed. The funds may not be recoverable |
 | Same address, different EVM chain | Fills from the chain the funds landed on, if that chain and token are supported | Not processed automatically. Contact [Support](/resources/support) |
 | Same address, different VM (Hyperliquid and EVM) | Not processed. The funds may not be recoverable | Not processed. The funds may not be recoverable |
 | Later deposit to the same address | Open: fills as a new order. Strict: refunded | Refunded |
 
-Relay processes a deposit only on the VM the address was created for. Most VMs use different address formats (EVM, Solana, Bitcoin, and others), so an EVM address can't receive funds on Solana. Hyperliquid is the exception: it uses the same address format as EVM chains, but it is a separate VM. An address created for an EVM chain can still receive funds on Hyperliquid. Relay doesn't process these deposits and may not be able to recover them, so send funds only on the chain the address was created for.
+Relay processes a deposit only on the VM the address was created for. Most VMs use distinct address formats (EVM, Solana, Bitcoin, and others), so an EVM address cannot receive funds on Solana.
+
+Hyperliquid is the exception because it uses the same address format as EVM chains while running on a separate VM. An address created for an EVM chain can still receive funds on Hyperliquid. Relay does not process these deposits and may not be able to recover them, so send funds only on the chain the address was created for.
+
+---
 
 ## Example Request and Response
 
 ### Open Deposit Address
 
-Bridging 0.01 ETH from Base to Optimism using an open deposit address:
+This example bridges 0.1 ETH from Base to Optimism using an open deposit address, with refunds sent to an explicit **`refundTo`**:
 
 <CodeGroup>
 ```bash Request
@@ -102,47 +116,48 @@ curl -X POST \
 ```
 ```json Response expandable
 {
-  "requestId": "0x5288854c6ff2bf4eb4f53f515e599217c20ded0654f7bbfa2a459ebfe462a57c",
+  "requestId": "0x1797525021d76d999777c1b2613389ea671a0e685701b5e418e2b1387e6cb6af",
   "steps": [
     {
       "id": "deposit",
       "action": "Confirm transaction in your wallet",
-      "description": "Depositing funds to the depository contract",
+      "description": "Depositing funds to the relayer to execute the swap for ETH",
       "kind": "transaction",
       "status": "incomplete",
       "data": {
         "from": "0xF0AE622e463fa757Cf72243569E18Be7Df1996cd",
-        "to": "0x856533b33e4526ca3df3b4df4205955056d9d3f0",
+        "to": "0x1f066112eb0343Db16490432C75B9929CD79DcEc",
         "data": "0x",
         "value": "100000000000000000",
         "chainId": 8453,
         "gas": "27300",
-        "maxFeePerGas": "6500000",
-        "maxPriorityFeePerGas": "1000000"
-      },
-      "check": {
-        "endpoint": "/intents/status/v3?requestId=0x5288854c6ff2bf4eb4f53f515e599217c20ded0654f7bbfa2a459ebfe462a57c",
-        "method": "GET"
+        "maxFeePerGas": "6703101",
+        "maxPriorityFeePerGas": "1203101"
       },
       "depositAddress": {
-        "address": "0x856533b33e4526ca3df3b4df4205955056d9d3f0",
+        "address": "0x1f066112eb0343Db16490432C75B9929CD79DcEc",
         "type": "open",
         "depositor": null,
         "depositTxHash": null,
         "recoveryAddress": null
+      },
+      "depositAddressId": "b95e1035-8c06-4aff-877c-674708fa25a5",
+      "check": {
+        "endpoint": "/intents/status/v3?requestId=0x1797525021d76d999777c1b2613389ea671a0e685701b5e418e2b1387e6cb6af",
+        "method": "GET"
       }
     }
   ],
   "fees": {
-    "execution": {
-      "usd": "-0.021627",
-      "amount": "10275073851470",
-      "amountFormatted": "0.00001027507385147"
-    },
     "swap": {
-      "usd": "-0.019996",
-      "amount": "9500179254357",
-      "amountFormatted": "0.000009500179254357"
+      "usd": "-0.013923",
+      "amount": "9500000000000",
+      "amountFormatted": "0.0000095"
+    },
+    "execution": {
+      "usd": "-0.021431",
+      "amount": "14622719795383",
+      "amountFormatted": "0.000014622719795383"
     },
     "platform": {
       "usd": "0",
@@ -171,23 +186,6 @@ curl -X POST \
       }
     }
   },
-  "originGas": {
-    "currency": {
-      "chainId": 8453,
-      "address": "0x0000000000000000000000000000000000000000",
-      "symbol": "ETH",
-      "name": "Ether",
-      "decimals": 18,
-      "metadata": {
-        "logoURI": "https://assets.relay.link/icons/1/light.png",
-        "verified": true
-      }
-    },
-    "amount": "143425703256",
-    "amountFormatted": "0.000000143425703256",
-    "amountUsd": "0.000302",
-    "minimumAmount": "143425703256"
-  },
   "details": {
     "operation": "swap",
     "sender": "0xf0ae622e463fa757cf72243569e18be7df1996cd",
@@ -206,7 +204,7 @@ curl -X POST \
       },
       "amount": "100000000000000000",
       "amountFormatted": "0.1",
-      "amountUsd": "210.480239",
+      "amountUsd": "146.560426",
       "minimumAmount": "100000000000000000"
     },
     "currencyOut": {
@@ -221,10 +219,10 @@ curl -X POST \
           "verified": true
         }
       },
-      "amount": "99980224916533275",
-      "amountFormatted": "0.099980224916533275",
-      "amountUsd": "210.438616",
-      "minimumAmount": "97980620418202610"
+      "amount": "99975877280204617",
+      "amountFormatted": "0.099975877280204617",
+      "amountUsd": "146.525072",
+      "minimumAmount": "97976359734600525"
     },
     "refundCurrency": {
       "currency": {
@@ -240,33 +238,35 @@ curl -X POST \
       },
       "amount": "100000000000000000",
       "amountFormatted": "0.1",
-      "amountUsd": "210.480239",
+      "amountUsd": "146.560426",
       "minimumAmount": "100000000000000000"
     },
     "totalImpact": {
-      "usd": "-0.041623",
+      "usd": "-0.035354",
       "percent": "-0.02"
     },
     "swapImpact": {
-      "usd": "-0.000000",
-      "percent": "-0.00"
+      "usd": "0.000000",
+      "percent": "0.00"
     },
-    "rate": "0.9998022491653327",
+    "rate": "0.9997587728020461",
     "slippageTolerance": {
+      "total": "200",
       "origin": {
         "usd": "0.000000",
         "value": "0",
         "percent": "0.00"
       },
       "destination": {
-        "usd": "4.187728",
-        "value": "1999604498330665",
+        "usd": "2.915849",
+        "value": "1999517545604092",
         "percent": "1.99"
       }
     },
     "timeEstimate": 2,
     "userBalance": "0",
     "isFixedRate": false,
+    "marketRateCharge": null,
     "route": {
       "origin": {
         "inputCurrency": {
@@ -283,7 +283,7 @@ curl -X POST \
           },
           "amount": "100000000000000000",
           "amountFormatted": "0.1",
-          "amountUsd": "210.480239",
+          "amountUsd": "146.560426",
           "minimumAmount": "100000000000000000"
         },
         "outputCurrency": {
@@ -300,7 +300,7 @@ curl -X POST \
           },
           "amount": "100000000000000000",
           "amountFormatted": "0.1",
-          "amountUsd": "210.480239",
+          "amountUsd": "146.560426",
           "minimumAmount": "100000000000000000"
         },
         "router": "relay"
@@ -318,10 +318,10 @@ curl -X POST \
               "verified": true
             }
           },
-          "amount": "99980224916533275",
-          "amountFormatted": "0.099980224916533275",
-          "amountUsd": "210.438616",
-          "minimumAmount": "97980620418202610"
+          "amount": "99975877280204617",
+          "amountFormatted": "0.099975877280204617",
+          "amountUsd": "146.525072",
+          "minimumAmount": "97976359734600525"
         },
         "outputCurrency": {
           "currency": {
@@ -335,23 +335,41 @@ curl -X POST \
               "verified": true
             }
           },
-          "amount": "99980224916533275",
-          "amountFormatted": "0.099980224916533275",
-          "amountUsd": "210.438616",
-          "minimumAmount": "97980620418202610"
+          "amount": "99975877280204617",
+          "amountFormatted": "0.099975877280204617",
+          "amountUsd": "146.525072",
+          "minimumAmount": "97976359734600525"
         },
         "router": "relay"
       }
     }
   },
+  "originGas": {
+    "currency": {
+      "chainId": 8453,
+      "address": "0x0000000000000000000000000000000000000000",
+      "symbol": "ETH",
+      "name": "Ether",
+      "decimals": 18,
+      "metadata": {
+        "logoURI": "https://assets.relay.link/icons/1/light.png",
+        "verified": true
+      }
+    },
+    "amount": "190452761134",
+    "amountFormatted": "0.000000190452761134",
+    "amountUsd": "0.000279",
+    "minimumAmount": "190452761134"
+  },
   "protocol": {
     "v2": {
-      "orderId": "0x8391f3eb54c0999767a970a1603aaf16403a17263cdf723adec76e3fda5be275",
+      "orderId": "0x75794407ed57c22cc21f6e58271274f079822dc2a236948fd8fa417505e24d23",
+      "hubType": "onchain",
       "orderData": {
         "version": "v1",
         "solverChainId": "base",
         "solver": "0xf70da97812cb96acdf810712aa562db8dfa3dbef",
-        "salt": "0x184ed77f343bff09b7255a75f0be900ac82c00c276c0a97eed2948ab3a1e8503",
+        "salt": "0x33568ae558136153e6be7a37a3fdc42adabe944c2fdd40688fffc33b87a57a9f",
         "inputs": [
           {
             "payment": {
@@ -365,17 +383,9 @@ curl -X POST \
                 "chainId": "base",
                 "recipient": "0xF0AE622e463fa757Cf72243569E18Be7Df1996cd",
                 "currency": "0x0000000000000000000000000000000000000000",
-                "minimumAmount": "0",
-                "deadline": 1791082506,
-                "extraData": "0x000000000000000000000000b92fe925dc43a0ecde6c8b1a2709c170ec4fff4f"
-              },
-              {
-                "chainId": "optimism",
-                "recipient": "0xF0AE622e463fa757Cf72243569E18Be7Df1996cd",
-                "currency": "0x0000000000000000000000000000000000000000",
-                "minimumAmount": "0",
-                "deadline": 1791082506,
-                "extraData": "0x000000000000000000000000b92fe925dc43a0ecde6c8b1a2709c170ec4fff4f"
+                "minimumAmount": "50000000000000000",
+                "deadline": 1798129821,
+                "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
               }
             ]
           }
@@ -386,13 +396,13 @@ curl -X POST \
             {
               "recipient": "0xF0AE622e463fa757Cf72243569E18Be7Df1996cd",
               "currency": "0x0000000000000000000000000000000000000000",
-              "minimumAmount": "97980620418202610",
-              "expectedAmount": "99980224916533275"
+              "minimumAmount": "97976359734600525",
+              "expectedAmount": "99975877280204617"
             }
           ],
           "calls": [],
-          "deadline": 1791082506,
-          "extraData": "0x000000000000000000000000b92fe925dc43a0ecde6c8b1a2709c170ec4fff4f"
+          "deadline": 1798129821,
+          "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
         },
         "fees": []
       },
@@ -410,7 +420,7 @@ curl -X POST \
 
 ### Strict Deposit Address
 
-Same route, but using a strict deposit address. Note the addition of `strict: true`:
+This example uses the same route with a strict deposit address by adding `strict: true`:
 
 <CodeGroup>
 ```bash Request
@@ -428,53 +438,54 @@ curl -X POST \
 	"recipient": "0xF0AE622e463fa757Cf72243569E18Be7Df1996cd",
 	"amount": "100000000000000000",
 	"useDepositAddress": true,
-	"strict": true,
-	"refundTo": "0xF0AE622e463fa757Cf72243569E18Be7Df1996cd"
+	"refundTo": "0xF0AE622e463fa757Cf72243569E18Be7Df1996cd",
+	"strict": true
 }'
 ```
 ```json Response expandable
 {
-  "requestId": "0xcb422162ba0a775cadcdc7983fc2108e761840446fe3f241fd8f72286fd3b4f8",
+  "requestId": "0x17975250212aed5f7891979f2b187327fa884ddc238902b61cb6ef6694036675",
   "steps": [
     {
       "id": "deposit",
       "action": "Confirm transaction in your wallet",
-      "description": "Depositing funds to the depository contract",
+      "description": "Depositing funds to the relayer to execute the swap for ETH",
       "kind": "transaction",
       "status": "incomplete",
       "data": {
         "from": "0xF0AE622e463fa757Cf72243569E18Be7Df1996cd",
-        "to": "0xEa04F61d00AFD8649B39b873306949aa11630067",
+        "to": "0xC0CfD7Dd9041ee5ED373D25F325494a487b10b56",
         "data": "0x",
         "value": "100000000000000000",
         "chainId": 8453,
         "gas": "27300",
-        "maxFeePerGas": "6500000",
-        "maxPriorityFeePerGas": "1000000"
-      },
-      "check": {
-        "endpoint": "/intents/status/v3?requestId=0xcb422162ba0a775cadcdc7983fc2108e761840446fe3f241fd8f72286fd3b4f8",
-        "method": "GET"
+        "maxFeePerGas": "6703101",
+        "maxPriorityFeePerGas": "1203101"
       },
       "depositAddress": {
-        "address": "0xEa04F61d00AFD8649B39b873306949aa11630067",
+        "address": "0xC0CfD7Dd9041ee5ED373D25F325494a487b10b56",
         "type": "strict",
         "depositor": null,
         "depositTxHash": null,
         "recoveryAddress": null
+      },
+      "depositAddressId": "636619f0-d6a1-4cec-ac7b-65194debe574",
+      "check": {
+        "endpoint": "/intents/status/v3?requestId=0x17975250212aed5f7891979f2b187327fa884ddc238902b61cb6ef6694036675",
+        "method": "GET"
       }
     }
   ],
   "fees": {
-    "execution": {
-      "usd": "-0.021626",
-      "amount": "10282709855887",
-      "amountFormatted": "0.000010282709855887"
-    },
     "swap": {
-      "usd": "-0.019980",
-      "amount": "9500071345631",
-      "amountFormatted": "0.000009500071345631"
+      "usd": "-0.013923",
+      "amount": "9500000000000",
+      "amountFormatted": "0.0000095"
+    },
+    "execution": {
+      "usd": "-0.021431",
+      "amount": "14622719795383",
+      "amountFormatted": "0.000014622719795383"
     },
     "platform": {
       "usd": "0",
@@ -503,23 +514,6 @@ curl -X POST \
       }
     }
   },
-  "originGas": {
-    "currency": {
-      "chainId": 8453,
-      "address": "0x0000000000000000000000000000000000000000",
-      "symbol": "ETH",
-      "name": "Ether",
-      "decimals": 18,
-      "metadata": {
-        "logoURI": "https://assets.relay.link/icons/1/light.png",
-        "verified": true
-      }
-    },
-    "amount": "143437744316",
-    "amountFormatted": "0.000000143437744316",
-    "amountUsd": "0.000302",
-    "minimumAmount": "143437744316"
-  },
   "details": {
     "operation": "swap",
     "sender": "0xf0ae622e463fa757cf72243569e18be7df1996cd",
@@ -538,7 +532,7 @@ curl -X POST \
       },
       "amount": "100000000000000000",
       "amountFormatted": "0.1",
-      "amountUsd": "210.314210",
+      "amountUsd": "146.560426",
       "minimumAmount": "100000000000000000"
     },
     "currencyOut": {
@@ -553,10 +547,10 @@ curl -X POST \
           "verified": true
         }
       },
-      "amount": "99980217346383433",
-      "amountFormatted": "0.099980217346383433",
-      "amountUsd": "210.272604",
-      "minimumAmount": "97980612999455765"
+      "amount": "99975877280204617",
+      "amountFormatted": "0.099975877280204617",
+      "amountUsd": "146.525072",
+      "minimumAmount": "97976359734600525"
     },
     "refundCurrency": {
       "currency": {
@@ -572,33 +566,35 @@ curl -X POST \
       },
       "amount": "100000000000000000",
       "amountFormatted": "0.1",
-      "amountUsd": "210.314210",
+      "amountUsd": "146.560426",
       "minimumAmount": "100000000000000000"
     },
     "totalImpact": {
-      "usd": "-0.041606",
+      "usd": "-0.035354",
       "percent": "-0.02"
     },
     "swapImpact": {
       "usd": "0.000000",
       "percent": "0.00"
     },
-    "rate": "0.9998021734638343",
+    "rate": "0.9997587728020461",
     "slippageTolerance": {
+      "total": "200",
       "origin": {
         "usd": "0.000000",
         "value": "0",
         "percent": "0.00"
       },
       "destination": {
-        "usd": "4.184425",
-        "value": "1999604346927668",
+        "usd": "2.915849",
+        "value": "1999517545604092",
         "percent": "1.99"
       }
     },
     "timeEstimate": 2,
     "userBalance": "0",
     "isFixedRate": false,
+    "marketRateCharge": null,
     "route": {
       "origin": {
         "inputCurrency": {
@@ -615,7 +611,7 @@ curl -X POST \
           },
           "amount": "100000000000000000",
           "amountFormatted": "0.1",
-          "amountUsd": "210.314210",
+          "amountUsd": "146.560426",
           "minimumAmount": "100000000000000000"
         },
         "outputCurrency": {
@@ -632,7 +628,7 @@ curl -X POST \
           },
           "amount": "100000000000000000",
           "amountFormatted": "0.1",
-          "amountUsd": "210.314210",
+          "amountUsd": "146.560426",
           "minimumAmount": "100000000000000000"
         },
         "router": "relay"
@@ -650,10 +646,10 @@ curl -X POST \
               "verified": true
             }
           },
-          "amount": "99980217346383433",
-          "amountFormatted": "0.099980217346383433",
-          "amountUsd": "210.272604",
-          "minimumAmount": "97980612999455765"
+          "amount": "99975877280204617",
+          "amountFormatted": "0.099975877280204617",
+          "amountUsd": "146.525072",
+          "minimumAmount": "97976359734600525"
         },
         "outputCurrency": {
           "currency": {
@@ -667,23 +663,41 @@ curl -X POST \
               "verified": true
             }
           },
-          "amount": "99980217346383433",
-          "amountFormatted": "0.099980217346383433",
-          "amountUsd": "210.272604",
-          "minimumAmount": "97980612999455765"
+          "amount": "99975877280204617",
+          "amountFormatted": "0.099975877280204617",
+          "amountUsd": "146.525072",
+          "minimumAmount": "97976359734600525"
         },
         "router": "relay"
       }
     }
   },
+  "originGas": {
+    "currency": {
+      "chainId": 8453,
+      "address": "0x0000000000000000000000000000000000000000",
+      "symbol": "ETH",
+      "name": "Ether",
+      "decimals": 18,
+      "metadata": {
+        "logoURI": "https://assets.relay.link/icons/1/light.png",
+        "verified": true
+      }
+    },
+    "amount": "190452761134",
+    "amountFormatted": "0.000000190452761134",
+    "amountUsd": "0.000279",
+    "minimumAmount": "190452761134"
+  },
   "protocol": {
     "v2": {
-      "orderId": "0x67ffde85c03352d45f9b073ef15fc73c656115d1c472de76aff9c66580eb5dc7",
+      "orderId": "0x23167c924a23dc76686940c19d32c05d9efda89c371e1b45aff1a4172ab6488f",
+      "hubType": "onchain",
       "orderData": {
         "version": "v1",
         "solverChainId": "base",
         "solver": "0xf70da97812cb96acdf810712aa562db8dfa3dbef",
-        "salt": "0xe95244440faaedb49eddcb1dda9a5b82531b38e03c5799242638685b2fdb924e",
+        "salt": "0x4d8461fb65d249996b86bc43d04df693d395c573623622aa792f3fbd392bd355",
         "inputs": [
           {
             "payment": {
@@ -697,17 +711,9 @@ curl -X POST \
                 "chainId": "base",
                 "recipient": "0xF0AE622e463fa757Cf72243569E18Be7Df1996cd",
                 "currency": "0x0000000000000000000000000000000000000000",
-                "minimumAmount": "0",
-                "deadline": 1791082605,
-                "extraData": "0x000000000000000000000000b92fe925dc43a0ecde6c8b1a2709c170ec4fff4f"
-              },
-              {
-                "chainId": "optimism",
-                "recipient": "0xF0AE622e463fa757Cf72243569E18Be7Df1996cd",
-                "currency": "0x0000000000000000000000000000000000000000",
-                "minimumAmount": "0",
-                "deadline": 1791082605,
-                "extraData": "0x000000000000000000000000b92fe925dc43a0ecde6c8b1a2709c170ec4fff4f"
+                "minimumAmount": "50000000000000000",
+                "deadline": 1798129821,
+                "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
               }
             ]
           }
@@ -718,13 +724,13 @@ curl -X POST \
             {
               "recipient": "0xF0AE622e463fa757Cf72243569E18Be7Df1996cd",
               "currency": "0x0000000000000000000000000000000000000000",
-              "minimumAmount": "97980612999455765",
-              "expectedAmount": "99980217346383433"
+              "minimumAmount": "97976359734600525",
+              "expectedAmount": "99975877280204617"
             }
           ],
           "calls": [],
-          "deadline": 1791082605,
-          "extraData": "0x000000000000000000000000b92fe925dc43a0ecde6c8b1a2709c170ec4fff4f"
+          "deadline": 1798129821,
+          "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
         },
         "fees": []
       },
@@ -741,67 +747,96 @@ curl -X POST \
 </CodeGroup>
 
 The strict request differs in two ways:
-- `strict` is set to `true`.
-- The address accepts one deposit. Relay refunds later deposits to `refundTo`.
 
-## Refund Behavior
+- The request sets **`strict`** to `true`, and `depositAddress.type` is `strict`.
+- The address accepts one deposit, and Relay refunds later deposits to **`refundTo`**.
 
-Relay refunds a deposit to `refundTo` when it can't fill it. Refunds are paid on the origin chain in the deposited token, minus the gas cost of the refund.
+Both responses include a `depositAddressId` on the deposit step. Store it with the address so you can [manage the address](#managing-a-deposit-address) later.
 
-### Refund Flows
+---
 
-Relay refunds automatically in these cases:
+## Refunds and Recovery
 
-- **The fill fails**, for example because of slippage.
-- **The deposit is too small** to cover fees.
-- **An `EXACT_OUTPUT` deposit doesn't match the quote.** An underpayment or a different supported token is refunded in full, and an overpayment's surplus is refunded.
-- **A strict address receives another deposit.** Every deposit after the first is refunded.
+Deposit addresses have two ways to return funds that Relay cannot fill. For an **automatic refund**, Relay sends the funds to **`refundTo`** or to the wallet that sent the deposit. **Recovery** is signer-controlled: a wallet you set on the quote withdraws the funds from the Relay Depository itself.
 
-Relay can't refund a deposit that is too small to cover the refund's gas. It also doesn't return [unsupported tokens](#supported-currencies), deposits to an `EXACT_OUTPUT` address on the wrong chain, or deposits on a different VM than the address was created for.
+### Choose a Refund Path
 
-Contact [Support](/resources/support) with the deposit transaction for these. Unsupported tokens and deposits on a different VM may not be recoverable.
+Every deposit-address quote requires at least one of **`refundTo`** and **`recoveryAddress`**:
 
-If Relay can't send a refund, for example because the refund address is blocked, the funds stay in the Relay Depository. The depositor recorded for the order can [withdraw](/references/protocol/guides/withdrawals) them. That depositor is the `refundTo` or `recoveryAddress` you set on the quote.
+| Quote sets | Automatic refunds go to | Who can recover funds Relay does not refund |
+|---|---|---|
+| `refundTo` set to an explicit address | `refundTo` | `refundTo` |
+| `refundTo` set to the native-currency address, plus `recoveryAddress` | The wallet that sent the deposit | `recoveryAddress` |
+| `recoveryAddress` only (`EXACT_INPUT` only) | Nobody. Relay holds every refund for recovery | `recoveryAddress` |
 
-### `refundTo` Configuration
+Relay rejects these quote requests with `400`:
 
-`refundTo` is required on every deposit-address quote. A request without it fails with `400`.
-
-| `refundTo` value | Behavior |
+| Request | Error message |
 |---|---|
-| User's address | Refund directly to the user. |
-| App-controlled address | Refund to your address. Your support team returns funds to the user. |
-| Origin chain's native-currency address (EVM `0x0000000000000000000000000000000000000000`, Bitcoin `bc1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqmql8k8`, Solana `11111111111111111111111111111111`) | Refund to the original sender, the address that sent funds to the deposit address. Supported on EVM, Bitcoin, Solana, and TON origins, and rejected on other chains, including Tron. If the sender is a known exchange address or is blocked, Relay doesn't refund it. Your [`recoveryAddress`](#recoveryaddress) can withdraw the funds instead. Without one, contact [Support](/resources/support). |
+| Neither `refundTo` nor `recoveryAddress`, or a native-currency `refundTo` without a `recoveryAddress` | `refundTo or recoveryAddress is required for deposit address quotes. recoveryAddress is required when refundTo is the native currency address.` |
+| `recoveryAddress` set to the native-currency address | `recoveryAddress cannot be the native zero address for chain <originChainId>`, with the origin chain's ID |
+| A native-currency `refundTo` on an origin chain that does not support refunds to the sender, such as Hyperliquid or XRP | `Zero-address refundTo is not supported for deposit-address refunds on this chain` |
+| `recoveryAddress` without `useDepositAddress: true` | `recoveryAddress requires useDepositAddress` |
 
-<Note>
-If users may send from a centralized exchange, **do not set `refundTo` to the user's address**, explicitly or through the native-currency option. The sender is the exchange's hot wallet, not the user. Use an app-controlled address so your support team can handle the last mile, or pair the native-currency option with a [`recoveryAddress`](#recoveryaddress).
-</Note>
+The first three return `errorCode: "INVALID_ADDRESS"`, and the last returns `errorCode: "INVALID_REQUEST_PARAMS"`. **`refundTo`** also cannot be another deposit address.
+
+### Refunds to the Sender
+
+Setting **`refundTo`** to the origin chain's native-currency address refunds the wallet that sent funds to the deposit address. Relay supports sender refunds on EVM, Bitcoin, Solana, TON, and Tron origins.
+
+Relay does not refund the sender when it is a known exchange address or is blocked. Instead, Relay holds the funds for your **`recoveryAddress`** to withdraw, which is why the native-currency option requires one.
 
 <Info>
-When a refund goes to the original sender, the request's `outTxs` contains **two** refund transactions. The first returns funds to the sender, so track that one. The second is an internal protocol-settlement transaction that doesn't move user funds.
+When a refund goes to the original sender, the request's `outTxs` contains **two** refund transactions. Track the first transaction, which returns funds to the sender. The second is an internal protocol-settlement transaction that does not move user funds.
 </Info>
 
+<Note>
+If users may send from a centralized exchange, **do not refund the sender** through the native-currency option, and do not set `refundTo` to the user's exchange deposit address. The sender is the exchange's hot wallet, not the user, and an exchange deposit address cannot sign a withdrawal. Use an app-controlled address so your support team can handle the last mile.
+</Note>
+
+### When Relay Refunds Automatically
+
+When the quote has a **`refundTo`**, Relay refunds a deposit automatically in these cases:
+
+- **Fill failures:** The fill fails, for example because of slippage.
+- **Deposits below fees:** The deposit is too small to cover fees.
+- **`EXACT_OUTPUT` mismatches:** Relay refunds an underpayment or a different supported token in full, and refunds the surplus from an overpayment.
+- **Extra deposits to a strict address:** Relay refunds every deposit after the first.
+- **Disabled addresses:** Relay refunds deposits sent to an address you [disabled](#managing-a-deposit-address).
+
+Relay pays refunds on the origin chain in the deposited token, minus the gas cost of the refund. Without a **`refundTo`**, Relay holds these funds for recovery instead.
+
+Relay cannot refund a deposit that is too small to cover the refund's gas. Relay also does not return [unsupported tokens](#supported-currencies), deposits to an `EXACT_OUTPUT` address on the wrong chain, or deposits on a different VM than the address was created for. Contact [Support](/resources/support) with the deposit transaction for these cases, though unsupported tokens and deposits on a different VM may not be recoverable.
+
+### Recovery
+
+Recovery covers the funds Relay does not refund automatically: every failed deposit on a `recoveryAddress`-only quote, a refund to a sender that is an exchange or blocked, and any refund Relay cannot send. The funds stay in the Relay Depository, and the order's protocol depositor can [withdraw](/references/protocol/guides/withdrawals) them.
+
+The depositor is **`refundTo`** when it is an explicit address, and **`recoveryAddress`** otherwise. Relay never sends refunds to **`recoveryAddress`**. That wallet withdraws the funds itself.
+
 <Warning>
-Set `refundTo` and `recoveryAddress` to wallets that can sign a Relay withdrawal on the origin chain. Either address can become the protocol depositor, and withdrawing is then the only way to recover the funds, so an address that can only receive funds, such as an exchange deposit address, is not enough. See [Supported Chains and Signers](/references/protocol/guides/withdrawals#supported-chains-and-signers) for which wallets can withdraw.
+Set `refundTo` and `recoveryAddress` to wallets that can sign a Relay withdrawal on the origin chain. Either address can become the protocol depositor, making withdrawal the only way to recover funds, so an address that can only receive funds (such as an exchange deposit address) is not enough. See [Supported Chains and Signers](/references/protocol/guides/withdrawals#supported-chains-and-signers) for which wallets can withdraw.
 </Warning>
-
-### `recoveryAddress`
-
-`recoveryAddress` is a fallback for funds Relay can't refund automatically. It's most useful when `refundTo` is the native-currency address, because the sender may turn out to be an exchange or a blocked wallet.
-
-Relay doesn't send refunds to `recoveryAddress`. Instead, it can [withdraw](/references/protocol/guides/withdrawals) the funds from the Relay Depository and send them on.
-
-Constraints:
-
-- Requires `useDepositAddress: true`. The request is rejected otherwise.
-- Must be a valid address on the origin chain, and can't be the origin chain's native-currency address.
-- Doesn't replace `refundTo`, which is still required.
 
 ### Recommended Setup
 
-- **Users deposit from a wallet they control** — Set `refundTo` to the native-currency address to refund the sender, and add a `recoveryAddress` as a fallback.
-- **Users may deposit from an exchange** — Set `refundTo` to an app-controlled wallet, and handle returns to the user yourself.
-- **Either way** — Use wallets that can sign a withdrawal on the origin chain.
+- **Users deposit from a wallet they control:** Set **`refundTo`** to the native-currency address to refund the sender, and add a **`recoveryAddress`**.
+- **Users may deposit from an exchange:** Set **`refundTo`** to an app-controlled wallet, and handle returns to the user yourself.
+- **You return every failed deposit yourself:** Set only **`recoveryAddress`** (`EXACT_INPUT` only). Relay sends no automatic refunds, and you withdraw failed deposits and return them.
+- **Every setup:** Use wallets that can sign a withdrawal on the origin chain.
+
+---
+
+## Managing a Deposit Address
+
+Use the `depositAddressId` from the quote with [Update Deposit Address](/references/api/update-deposit-address) to change an address after you create it. You can update addresses your integrator owns:
+
+- **Disable or re-enable the address:** Pass **`isEnabled`**. A disabled address refunds new deposits, and you cannot re-enable a single-use address after it receives a deposit.
+- **Change pricing:** Update the address's fixed rate or fee sponsorship. Only the API key that created the address can change these settings, and new pricing applies to deposits quoted after the update.
+
+Fields you omit keep their current value.
+
+---
 
 ## Tracking Transactions
 
@@ -809,482 +844,19 @@ The `requestId` in the quote response is not always the request that fills. Depe
 
 ### Querying by Deposit Address
 
-Poll the [Get Requests API](/references/api/get-requests) with the `depositAddress` query parameter. This is the canonical way to monitor a deposit-address order, because every request that fills from the address — original or regenerated — carries the same `depositAddress`:
+Poll the [Get Requests API](/references/api/get-requests) with the **`depositAddress`** query parameter. This is the canonical way to monitor a deposit-address order because every request that fills from the address, original or regenerated, carries the same `depositAddress`:
 
-<CodeGroup>
-```bash Request
-curl -X GET "https://api.relay.link/requests/v3?depositAddress=0xe42445f3a8f05e3311beba77c260b51527b1c141&sortBy=updatedAt&sortDirection=desc&limit=20" \
+```bash
+curl -X GET "https://api.relay.link/requests/v3?depositAddress=DEPOSIT_ADDRESS&sortBy=updatedAt&sortDirection=desc&limit=20" \
   -H "x-api-key: YOUR_API_KEY"
 ```
-```json Response expandable
-{
-  "requests": [
-    {
-      "id": "0x1790166098388727d09f98e1cf17b1e1fc41cf4bd3286866c22ef5a41c5701b9",
-      "status": "success",
-      "user": "0xe42445f3a8f05e3311beba77c260b51527b1c141",
-      "recipient": "0xc1D5041826d883895E1787543336f7d7BC8CCe93",
-      "sender": "0xe42445f3a8f05e3311beba77c260b51527b1c141",
-      "refundTo": "0xc1d5041826d883895e1787543336f7d7bc8cce93",
-      "supersededByRequestId": null,
-      "duplicateDeposits": null,
-      "depositAddress": {
-        "address": "0xe42445f3a8f05e3311beba77c260b51527b1c141",
-        "type": "open",
-        "depositor": "0xb92fe925dc43a0ecde6c8b1a2709c170ec4fff4f",
-        "depositTxHash": "0xf93e6174d36c103f31cdbb1e4006df949b9c0d86fa9ec74aaa6958898d91993f",
-        "recoveryAddress": null
-      },
-      "data": {
-        "slippageTolerance": "300",
-        "failReason": null,
-        "refundFailReason": null,
-        "usesExternalLiquidity": false,
-        "timeEstimate": 1,
-        "triggeredByFastFill": null,
-        "inTxs": [
-          {
-            "txHash": "0x8c283eea70d3d96e9d4443067184574c856cc9c9bab80b30b92383a6ac45270f",
-            "fee": "15347069541639",
-            "feeUsd": "0.041819",
-            "block": 51688383,
-            "type": "onchain",
-            "chainId": 8453,
-            "timestamp": 1790166113,
-            "status": "success",
-            "data": {
-              "data": "0xe8017952000000000000000000000000c1d5041826d883895e1787543336f7d7bc8cce93000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda029130000000000000000000000000000000000000000000000000000000006f5a005c82b69b55cd27f11c9ac2bdf046f03fabfdd0dfd388504dcaa35dd615f20354d",
-              "from": "0xe42445f3a8f05e3311beba77c260b51527b1c141",
-              "to": "0x4cd00e387622c35bddb9b4c962c136462338bc31",
-              "value": "0"
-            },
-            "stateChanges": [
-              {
-                "address": "0xe42445f3a8f05e3311beba77c260b51527b1c141",
-                "change": {
-                  "data": {
-                    "tokenAddress": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
-                    "tokenKind": "ft"
-                  },
-                  "kind": "token",
-                  "balanceDiff": "-116760581"
-                }
-              },
-              {
-                "address": "0x4cd00e387622c35bddb9b4c962c136462338bc31",
-                "change": {
-                  "data": {
-                    "tokenAddress": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
-                    "tokenKind": "ft"
-                  },
-                  "kind": "token",
-                  "balanceDiff": "116760581"
-                }
-              }
-            ]
-          }
-        ],
-        "outTxs": [
-          {
-            "txHash": "0x6ed9468c7581e2db705304450829d60203420072108501ad12a1f1df3485bcc6",
-            "fee": "0",
-            "block": 1158162902,
-            "type": "onchain",
-            "chainId": 1337,
-            "timestamp": 1790166114,
-            "status": "success",
-            "data": {
-              "action": {
-                "hyperliquidChain": "Mainnet",
-                "amount": "116.293228",
-                "destinationDex": "",
-                "fromSubAccount": "",
-                "signatureChainId": "0x1",
-                "destination": "0xc1d5041826d883895e1787543336f7d7bc8cce93",
-                "type": "sendAsset",
-                "nonce": 1790166113562,
-                "token": "USDC:0x6d1e7cde53ba9467b783cb7c530ce054",
-                "sourceDex": ""
-              },
-              "block": 1158162902,
-              "time": 1790166114217,
-              "error": null,
-              "user": "0xf70da97812cb96acdf810712aa562db8dfa3dbef",
-              "hash": "0x6ed9468c7581e2db705304450829d60203420072108501ad12a1f1df3485bcc6"
-            },
-            "stateChanges": [
-              {
-                "address": "0xf70da97812cb96acdf810712aa562db8dfa3dbef",
-                "change": {
-                  "data": {
-                    "tokenAddress": "0x00000000000000000000000000000000",
-                    "tokenKind": "ft"
-                  },
-                  "kind": "token",
-                  "balanceDiff": "-11629322800"
-                }
-              },
-              {
-                "address": "0xc1d5041826d883895e1787543336f7d7bc8cce93",
-                "change": {
-                  "data": {
-                    "tokenAddress": "0x00000000000000000000000000000000",
-                    "tokenKind": "ft"
-                  },
-                  "kind": "token",
-                  "balanceDiff": "11629322800"
-                }
-              }
-            ]
-          }
-        ],
-        "appFees": {
-          "quoted": [
-            {
-              "recipient": "0xa6309Ad2C4524b991Bb795227edf6482EBE927e6",
-              "bps": "20",
-              "amount": "233521",
-              "amountFormatted": "0.233521"
-            }
-          ],
-          "actual": [
-            {
-              "recipient": "0xa6309Ad2C4524b991Bb795227edf6482EBE927e6",
-              "bps": "20",
-              "amount": "233521",
-              "amountFormatted": "0.233521",
-              "amountUsd": "0.233491"
-            }
-          ],
-          "currency": {
-            "chainId": 8453,
-            "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
-            "symbol": "USDC",
-            "name": "USD Coin",
-            "decimals": 6,
-            "metadata": {
-              "logoURI": "https://coin-images.coingecko.com/coins/images/6319/large/usdc.png?1696506694",
-              "verified": true
-            }
-          }
-        },
-        "feeSponsorship": null,
-        "fees": {
-          "quoted": {
-            "swap": {
-              "usd": "-0.011674",
-              "amount": "11676",
-              "amountFormatted": "0.011676"
-            },
-            "execution": {
-              "usd": "-0.222127",
-              "amount": "222156",
-              "amountFormatted": "0.222156"
-            },
-            "platform": {
-              "usd": "0.000000",
-              "amount": "0",
-              "amountFormatted": "0.0"
-            },
-            "app": {
-              "usd": "-0.233491",
-              "amount": "233521",
-              "amountFormatted": "0.233521"
-            },
-            "sponsored": {
-              "usd": "0",
-              "amount": "0",
-              "amountFormatted": "0.0"
-            }
-          },
-          "actual": {
-            "swap": {
-              "usd": "-0.011627",
-              "amount": "11629",
-              "amountFormatted": "0.011629"
-            },
-            "execution": {
-              "usd": "-0.222127",
-              "amount": "222156",
-              "amountFormatted": "0.222156"
-            },
-            "platform": {
-              "usd": "0.000000",
-              "amount": "0",
-              "amountFormatted": "0.0"
-            },
-            "app": {
-              "usd": "-0.233491",
-              "amount": "233521",
-              "amountFormatted": "0.233521"
-            },
-            "sponsored": {
-              "usd": "0",
-              "amount": "0",
-              "amountFormatted": "0.0"
-            }
-          },
-          "currency": {
-            "chainId": 8453,
-            "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
-            "symbol": "USDC",
-            "name": "USD Coin",
-            "decimals": 6,
-            "metadata": {
-              "logoURI": "https://coin-images.coingecko.com/coins/images/6319/large/usdc.png?1696506694",
-              "verified": true
-            }
-          }
-        },
-        "route": {
-          "quoted": {
-            "origin": {
-              "inputCurrency": {
-                "currency": {
-                  "chainId": 8453,
-                  "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
-                  "symbol": "USDC",
-                  "name": "USD Coin",
-                  "decimals": 6,
-                  "metadata": {
-                    "logoURI": "https://coin-images.coingecko.com/coins/images/6319/large/usdc.png?1696506694",
-                    "verified": true
-                  }
-                },
-                "amount": "116760581",
-                "amountFormatted": "116.760581",
-                "amountUsd": "116.745519",
-                "minimumAmount": "116760581"
-              },
-              "outputCurrency": {
-                "currency": {
-                  "chainId": 8453,
-                  "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
-                  "symbol": "USDC",
-                  "name": "USD Coin",
-                  "decimals": 6,
-                  "metadata": {
-                    "logoURI": "https://coin-images.coingecko.com/coins/images/6319/large/usdc.png?1696506694",
-                    "verified": true
-                  }
-                },
-                "amount": "116760581",
-                "amountFormatted": "116.760581",
-                "amountUsd": "116.745519",
-                "minimumAmount": "116760581"
-              },
-              "router": "relay"
-            },
-            "destination": {
-              "inputCurrency": {
-                "currency": {
-                  "chainId": 1337,
-                  "address": "0x00000000000000000000000000000000",
-                  "symbol": "USDC",
-                  "name": "USDC (Perps)",
-                  "decimals": 8,
-                  "metadata": {
-                    "logoURI": "https://ethereum-optimism.github.io/data/USDC/logo.png",
-                    "verified": true
-                  }
-                },
-                "amount": "11629322800",
-                "amountFormatted": "116.293228",
-                "amountUsd": "116.278226",
-                "minimumAmount": "11280443100"
-              },
-              "outputCurrency": {
-                "currency": {
-                  "chainId": 1337,
-                  "address": "0x00000000000000000000000000000000",
-                  "symbol": "USDC",
-                  "name": "USDC (Perps)",
-                  "decimals": 8,
-                  "metadata": {
-                    "logoURI": "https://ethereum-optimism.github.io/data/USDC/logo.png",
-                    "verified": true
-                  }
-                },
-                "amount": "11629322800",
-                "amountFormatted": "116.293228",
-                "amountUsd": "116.278226",
-                "minimumAmount": "11280443100"
-              },
-              "router": "relay"
-            }
-          },
-          "actual": {
-            "origin": {
-              "inputCurrency": {
-                "currency": {
-                  "chainId": 8453,
-                  "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
-                  "symbol": "USDC",
-                  "name": "USD Coin",
-                  "decimals": 6,
-                  "metadata": {
-                    "logoURI": "https://coin-images.coingecko.com/coins/images/6319/large/usdc.png?1696506694",
-                    "verified": true
-                  }
-                },
-                "amount": "116760581",
-                "amountFormatted": "116.760581",
-                "amountUsd": "116.745519",
-                "minimumAmount": "116760581"
-              },
-              "outputCurrency": {
-                "currency": {
-                  "chainId": 8453,
-                  "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
-                  "symbol": "USDC",
-                  "name": "USD Coin",
-                  "decimals": 6,
-                  "metadata": {
-                    "logoURI": "https://coin-images.coingecko.com/coins/images/6319/large/usdc.png?1696506694",
-                    "verified": true
-                  }
-                },
-                "amount": "116760581",
-                "amountFormatted": "116.760581",
-                "amountUsd": "116.745519",
-                "minimumAmount": "116760581"
-              },
-              "router": "relay"
-            },
-            "destination": {
-              "inputCurrency": {
-                "currency": {
-                  "chainId": 1337,
-                  "address": "0x00000000000000000000000000000000",
-                  "symbol": "USDC",
-                  "name": "USDC (Perps)",
-                  "decimals": 8,
-                  "metadata": {
-                    "logoURI": "https://ethereum-optimism.github.io/data/USDC/logo.png",
-                    "verified": true
-                  }
-                },
-                "amount": "11629322800",
-                "amountFormatted": "116.293228",
-                "amountUsd": "116.278226",
-                "minimumAmount": "11629322800"
-              },
-              "outputCurrency": {
-                "currency": {
-                  "chainId": 1337,
-                  "address": "0x00000000000000000000000000000000",
-                  "symbol": "USDC",
-                  "name": "USDC (Perps)",
-                  "decimals": 8,
-                  "metadata": {
-                    "logoURI": "https://ethereum-optimism.github.io/data/USDC/logo.png",
-                    "verified": true
-                  }
-                },
-                "amount": "11629322800",
-                "amountFormatted": "116.293228",
-                "amountUsd": "116.278226",
-                "minimumAmount": "11280443100"
-              },
-              "router": "relay"
-            },
-            "rate": "0.9959973392047441"
-          }
-        },
-        "quoteOraclePrice": null,
-        "refundCurrencyData": null,
-        "externalMetadata": {
-          "moonpayId": null
-        }
-      },
-      "protocol": {
-        "orderId": "0xc82b69b55cd27f11c9ac2bdf046f03fabfdd0dfd388504dcaa35dd615f20354d",
-        "hubType": "onchain",
-        "isWithdrawable": false,
-        "solver": {
-          "address": "0xf70da97812cb96acdf810712aa562db8dfa3dbef",
-          "protocolChainId": "base",
-          "chainId": 8453
-        },
-        "deposit": {
-          "origin": {
-            "amount": "116760581",
-            "chainId": 8453,
-            "currency": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
-            "depositor": "0xc1d5041826d883895e1787543336f7d7bc8cce93",
-            "depository": "0x4cd00e387622c35bddb9b4c962c136462338bc31",
-            "onchainId": "0xc69162545403ebb1dab64c8e189773298029d16fc9685763a9d4c4ad2cad955d",
-            "transactionId": "0x8c283eea70d3d96e9d4443067184574c856cc9c9bab80b30b92383a6ac45270f"
-          },
-          "attestation": {
-            "execution": {
-              "actions": [
-                "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000910d4e2d5fc21d3a87e6b4ec4bebd74125dbed81bf442206ca81b4b0b8b1b3f0a290c277e9b2d7269209615d306c15a8cd8d39380000000000000000000000000000000000000000000000000000000006f5a005"
-              ],
-              "idempotencyKey": "0x4dad103afee0424f7aff6e9a52c98b20221619eff58349a974b47557a2dfd0bf"
-            },
-            "attestations": [
-              {
-                "oracleChainId": "537713",
-                "oracleContract": "0xd180dc3b8cb71b185c563b6e4857592ca93dacaf",
-                "signerAddress": "0x2c598f73a5ab65c0510fd8efb740826d291cab0e",
-                "signature": "0x0fa4d7de9912ee2abb0146359e5262924a0d1af291fcc8da2f0dea799d980fb7162aa9c31d89b01918b651c9bbda71ae81c3b703e206059f9eabcccc230686a71b"
-              },
-              {
-                "oracleChainId": "537713",
-                "oracleContract": "0xd180dc3b8cb71b185c563b6e4857592ca93dacaf",
-                "signerAddress": "0x5be2dd28f7810582ed6dc910fd8693878a1d90f2",
-                "signature": "0x968cd778f15fd99d8a59854c4a67d01331f65600a92f44d9b4838bc3861ac4d3228712b9f55652c1e7c34d16afc1fb489ec81b88b4e35676357d1e44c4ac9be01b"
-              }
-            ]
-          }
-        },
-        "settlement": {
-          "destination": {
-            "fills": [
-              {
-                "chainId": 1337,
-                "transactionId": "0x6ed9468c7581e2db705304450829d60203420072108501ad12a1f1df3485bcc6"
-              }
-            ],
-            "refunds": []
-          },
-          "attestation": {
-            "execution": {
-              "actions": [
-                "0x0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000910d4e2d5fc21d3a87e6b4ec4bebd74125dbed81000000000000000000000000d5fa4f5834722d85d95f45387ed60ce09ba4e36fbf442206ca81b4b0b8b1b3f0a290c277e9b2d7269209615d306c15a8cd8d39380000000000000000000000000000000000000000000000000000000006f5a005"
-              ],
-              "idempotencyKey": "0xae0828dedaefef317505a18d03aeedaeaf1abc07217b4d5d0fcd6a3f00b0a23a"
-            },
-            "attestations": [
-              {
-                "oracleChainId": "537713",
-                "oracleContract": "0xd180dc3b8cb71b185c563b6e4857592ca93dacaf",
-                "signerAddress": "0x5be2dd28f7810582ed6dc910fd8693878a1d90f2",
-                "signature": "0x0655f100928e26698f6e2a3109415fc7c4687c42acb6ddd4587b6d6611bf91b52b171c1bd40f8989e209c58b519f0b6e9bc69680122241b86e0084dc56b81da51c"
-              },
-              {
-                "oracleChainId": "537713",
-                "oracleContract": "0xd180dc3b8cb71b185c563b6e4857592ca93dacaf",
-                "signerAddress": "0xa41716ff5a7d4ad22f83b7cb74d9af9767a96a52",
-                "signature": "0x125ce59dffd08fb8ef9a386ac339b56d9892e6f44c22bf6588bde55cf33ec1b348191daa9d1c8e948ff9563ca8713217109659457862b2321992a28e38f7eab51c"
-              }
-            ]
-          }
-        }
-      },
-      "requestType": "Crosschain Swap",
-      "features": [
-        "app_fees",
-        "deposit_address"
-      ],
-      "createdAt": "2026-09-23T12:21:52.744Z",
-      "updatedAt": "2026-09-23T12:21:55.515Z"
-    }
-  ]
-}
-```
-</CodeGroup>
+
+The response lists one entry in `requests` per deposit that Relay detected, and an empty list before the first deposit. For each entry, read these fields:
+
+- **`id`**: The `requestId` that owns this deposit's fill.
+- **`status`**: The request's current status.
+- **`depositAddress.depositTxHash`**: The transfer that funded this request.
+- **`supersededByRequestId`**: The regenerated `requestId` that took over the fill. Currently set only for Bitcoin deposit addresses.
 
 See [Get Requests](/references/api/get-requests) for the full response schema.
 
@@ -1292,60 +864,72 @@ See [Get Requests](/references/api/get-requests) for the full response schema.
 
 The quote-time `requestId` tracks the first deposit to the address, including when Relay requotes it or refunds it in full. Every later deposit to an open address gets its own `requestId`.
 
-Poll by `depositAddress` rather than by the quote-time `requestId`, so you see every request in one query. An open address can return several requests, one per deposit. When `depositAddress.depositTxHash` is populated, use it to match each request to the transfer that funded it.
+Poll by `depositAddress` rather than by the quote-time `requestId` so you see every request in one query. An open address can return several requests, one per deposit. When `depositAddress.depositTxHash` is populated, use it to match each request to the transfer that funded it.
 
 ### Handling Quote Regeneration
 
-When a deposit moves to a new `requestId`, the quote-time `requestId` may not reach `success`. `GET /intents/status/v3` can keep returning `waiting` for it, even after the new request succeeds.
+When a deposit moves to a new `requestId`, the quote-time `requestId` may not reach `success`. `GET /intents/status/v3` can keep returning `waiting` for it even after the new request succeeds.
 
 <Warning>
-A quote-time `requestId` that stays `waiting` doesn't mean the deposit is stuck. Check the deposit address with `GET /requests/v3` before treating it as missing.
+A quote-time `requestId` that stays `waiting` does not mean the deposit is stuck. Check the deposit address with `GET /requests/v3` before treating it as missing.
 </Warning>
 
 ### Request-Level Status
 
-Once the `depositAddress` query returns the request that owns the fill, you can poll its `requestId` with [Get Status](/references/api/get-intents-status-v3). To avoid polling, configure a [webhook](/references/api/api_guides/webhooks) instead. Webhook events are sent under the request that owns the fill, so a regenerated request's events carry the new `requestId` — match them to your order with `depositAddress.address` in the payload.
+Once the `depositAddress` query returns the request that owns the fill, poll its `requestId` with [Get Status](/references/api/get-intents-status-v3).
+
+To avoid polling, configure a [webhook](/references/api/api_guides/webhooks) instead. Relay sends webhook events under the request that owns the fill, so a regenerated request's events carry the new `requestId`. Match them to your order using `depositAddress.address` in the payload.
+
+A quote-time `requestId` returns `waiting` until Relay detects a deposit:
 
 <CodeGroup>
 ```bash Request
-curl -X GET "https://api.relay.link/intents/status/v3?requestId=<REQUEST_ID>"
+curl -X GET "https://api.relay.link/intents/status/v3?requestId=REQUEST_ID"
 ```
-```json Response expandable
+```json Response
 {
-  "status": "pending",
-  "inTxHashes": [
-    "0xabc123..."
-  ],
-  "txHashes": [],
-  "updatedAt": 1769988962883,
-  "originChainId": 8453,
-  "destinationChainId": 10
+  "status": "waiting",
+  "quoteCreatedAt": 1797524540095,
+  "revertReason": null
 }
 ```
 </CodeGroup>
 
 ### Reindexing Stuck Deposits
 
-Relay detects deposits automatically, including supported tokens other than the one quoted. For EVM addresses, Relay also detects deposits on other supported EVM chains. If a deposit hasn't been picked up after a few minutes, call the [Deposit Address Reindex](/references/api/deposit-address-reindex) endpoint.
+Relay detects deposits automatically, including supported tokens other than the one quoted. For EVM addresses, Relay also detects deposits on other supported EVM chains. If Relay has not picked up a deposit after a few minutes, call the [Deposit Address Reindex](/references/api/deposit-address-reindex) endpoint:
 
-Pass the deposit's `txHash` whenever you have it, so Relay can find the deposit directly.
-
-```bash
+<CodeGroup>
+```bash Request
 curl -X POST 'https://api.relay.link/transactions/deposit-address/reindex' \
   -H 'Content-Type: application/json' \
   -H 'x-api-key: YOUR_API_KEY' \
   -d '{
     "chainId": 8453,
-    "depositAddress": "0x1ba74e01d46372008260ec971f77eb6032b938a4",
-    "txHash": "0xf93e6174d36c103f31cdbb1e4006df949b9c0d86fa9ec74aaa6958898d91993f"
+    "depositAddress": "0xCC5C1e69A6F8B8b71488a730DF1fb0a1Fd6E1885"
   }'
 ```
+```json Response
+{
+  "message": "No balances found",
+  "triggeredCurrencies": [],
+  "checkedCurrencies": 7,
+  "failedCurrencies": 0
+}
+```
+</CodeGroup>
 
-`chainId` is the chain the deposit address was created for. Reindexing is idempotent, and repeated calls for the same address are rate limited. A successful response only queues detection, so keep tracking the address until the request completes.
+Set **`chainId`** to the chain the deposit address was created for. If the funds landed on another chain, also pass **`targetChainId`**.
+
+Pass the deposit's **`txHash`** when you have it so Relay can find the deposit directly. Without it, Relay looks for recent deposits itself, and `"No balances found"` means Relay found nothing to process.
+
+You can reindex an address once per minute on each chain. A repeat call within that minute returns `429`. A successful response only queues detection, so keep tracking the address until the request completes.
 
 <Note>
-The deposit transaction hash can't be used to look up an order's status. Track status by the deposit address, and use a `requestId` only once the `depositAddress` query has returned it.
+You cannot use the deposit transaction hash to look up an order's status. Track status by the deposit address, and use a `requestId` only once the `depositAddress` query returns it.
 </Note>
+
+---
 
 ## Caveats
 
@@ -1355,32 +939,61 @@ Relay pays the gas to move each deposit into the Relay Depository and includes i
 
 ### Minimum Deposit
 
-Deposit addresses have no fixed minimum. A deposit too small to cover fees isn't filled. Relay refunds it to `refundTo` when the amount covers the refund's gas, and otherwise leaves it unprocessed.
+Deposit addresses have no fixed minimum, and Relay does not fill a deposit that is too small to cover fees. Relay refunds it to **`refundTo`** when the amount covers the refund's gas, and otherwise leaves it unprocessed. Without a `refundTo`, Relay holds it for recovery.
 
 Quotes below a route's minimum return [`AMOUNT_TOO_LOW`](/references/api/api_core_concepts/handling-errors). Open addresses accept any amount, so enforce your own minimum in your app.
 
 ### Supported Currencies
 
-Deposit addresses process only **solver currencies** that are enabled for deposit addresses on the chain. The destination token can differ and is completed through a destination-side swap. To list eligible input tokens, call [Get Currencies](/references/api/get-currencies-v2) with **`depositAddressOnly: true`**.
+Deposit addresses process only **solver currencies** enabled for deposit addresses on the chain. You can specify a different destination token, which completes through a destination-side swap. To list eligible input tokens, call [Get Currencies](/references/api/get-currencies-v2) with **`depositAddressOnly: true`**.
 
 Relay treats certain tokens as equivalent within currency groups, such as ETH and WETH. Depositing any token in a group triggers the same fill behavior.
 
-The table below is loaded live from the [chains API](/references/api/get-chains). Each chain's `solverCurrencies` array lists the tokens solvers support.
+The table below loads live from the [chains API](/references/api/get-chains). Each chain's `solverCurrencies` array lists the tokens solvers support.
 
 <SolverCurrencies id="solverCurrencies" />
 
 <Warning>
-Relay doesn't process or return unsupported tokens or NFTs sent to a deposit address, and they may not be recoverable. Check that the token is supported before depositing. If you already sent an unsupported token, contact [Support](/resources/support) with the deposit transaction.
+Relay does not process or return unsupported tokens or NFTs sent to a deposit address, and they may not be recoverable. Check that the token is supported before depositing. If you already sent an unsupported token, contact [Support](/resources/support) with the deposit transaction.
 </Warning>
 
 ### Chain-Specific Notes
 
-- **Bitcoin** — Relay detects deposits in the mempool and processes them after they confirm onchain.
-- **Solana** — Supports native SOL and SPL tokens, such as USDC, that are solver currencies on Solana.
-- **Tron** — Supports TRX and USDT. `refundTo` must be an explicit address, because Tron doesn't support refunds to the original sender.
-- **Hyperliquid** — Uses bridged USDC (USDC.e) with different decimal precision than native USDC on other chains. Account for the decimal difference when computing amounts. Hyperliquid addresses use the EVM address format, but Relay doesn't process a Hyperliquid deposit to an address created for an EVM chain. See [Comparison](#comparison).
+- **Bitcoin:** Relay detects deposits in the mempool and processes them after they confirm onchain.
+- **Solana:** Supports native SOL and SPL tokens, such as USDC, that are solver currencies on Solana.
+- **Tron:** Supports TRX and USDT.
+- **Hyperliquid:** Uses bridged USDC (USDC.e) with different decimal precision than native USDC on other chains, so account for the decimal difference when computing amounts. **`refundTo`** cannot be the native-currency address because Hyperliquid does not support refunds to the sender. Hyperliquid addresses share the EVM address format, but Relay does not process a Hyperliquid deposit sent to an address created for an EVM chain (see [Comparison](#comparison)).
 
 ### Other Limitations
 
-- Calldata execution on the destination chain (`txs`) is not supported.
-- `EXPECTED_OUTPUT` is not supported. Use `EXACT_INPUT` or `EXACT_OUTPUT`.
+- Deposit addresses do not support calldata execution on the destination chain (`txs`).
+- Deposit addresses do not support `EXPECTED_OUTPUT`. Use `EXACT_INPUT` or `EXACT_OUTPUT`.
+
+---
+
+## Legacy Deposit Addresses
+
+Legacy deposit addresses are being retired. Relay still returns one for some quotes, so check each quote before you show the address.
+
+### Identifying a Legacy Deposit Address
+
+The deposit step of a legacy deposit address has no `depositAddressId`. A response with `depositAddressId` is a deposit address, and the rest of this guide applies to it.
+
+### When Relay Returns One
+
+Relay picks the kind of address for each quote based on your API key's setup and the origin chain. These request settings never get a deposit address, and Relay returns a legacy deposit address or rejects the quote with `400`:
+
+- `tradeType: "EXPECTED_OUTPUT"`.
+- `txs` for calldata execution on the destination chain.
+- A `refundTo` that is itself a deposit address.
+- `subsidizeFees: true` without a sponsoring wallet set up for your API key. See [Fee Sponsorship](/features/fee-sponsorship).
+- `tradeType: "EXACT_OUTPUT"` with a `recoveryAddress` and no `refundTo`.
+
+If your quotes avoid these settings and still return legacy deposit addresses, contact [Support](/resources/support).
+
+### How Legacy Deposit Addresses Differ
+
+- **No updates:** Without a `depositAddressId`, you cannot call [Update Deposit Address](/references/api/update-deposit-address) on a legacy deposit address.
+- **`EXACT_OUTPUT` requires `strict: true`:** Without it, the quote fails with `EXACT_OUTPUT is only supported for strict deposit addresses`.
+- **Strict addresses require `refundTo`:** A strict legacy quote with only a `recoveryAddress` fails with `refundTo is required for strict deposit addresses`.
+- **Reindexing ignores `txHash`:** The reindex endpoint uses `txHash` only for deposit addresses. Omit it for a legacy deposit address, and Relay looks for recent deposits itself.

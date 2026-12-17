@@ -31,6 +31,12 @@ Relay includes `rwa` when it classifies the token as a tokenized real-world asse
 
 Relay derives both labels from a daily sync of CoinGecko's stablecoin and tokenized-asset categories and its tokenized-asset issuer list, so a label can take up to a day to change. See [Stablecoin and tokenized-asset labels](/references/api/api_guides/migrating-to-currencies-v2#stablecoin-and-tokenized-asset-labels).
 
+## 2026-12-09 — Deposit-address quotes require a refund path
+
+**Behavior change** — `POST /quote/v3` with `useDepositAddress: true`: deposit-address quotes now require **`refundTo`**, **`recoveryAddress`**, or both, and a **`refundTo`** set to the origin chain's native-currency address also requires a **`recoveryAddress`**. A quote without one of these can fail with `400`, `errorCode: "INVALID_ADDRESS"`, and the message `refundTo or recoveryAddress is required for deposit address quotes. recoveryAddress is required when refundTo is the native currency address.` Previously, the guide listed **`recoveryAddress`** as optional in every case.
+
+To migrate, set **`refundTo`** to an explicit origin-chain address, or keep the native-currency **`refundTo`** and add a **`recoveryAddress`** that can sign a withdrawal on the origin chain. See [Choose a Refund Path](/features/deposit-addresses#choose-a-refund-path).
+
 ## 2026-12-08 — `request.failure.updated` event for webhooks and WebSockets
 
 **Added** — Webhooks and WebSockets: a new event, `request.failure.updated`, is now emitted when a persisted failure diagnostic (`failReason`, `refundFailReason`, or `revertReason`) for a request becomes available, changes, or is cleared — including after the request has already entered `failure`. Its envelope and `data` payload match `request.status.updated` exactly; only the top-level `event` name differs.
