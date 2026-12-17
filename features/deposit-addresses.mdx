@@ -831,7 +831,7 @@ Set `refundTo` and `recoveryAddress` to wallets that can sign a Relay withdrawal
 
 Use the `depositAddressId` from the quote with [Update Deposit Address](/references/api/update-deposit-address) to change an address after you create it. You can update addresses your integrator owns:
 
-- **Disable or re-enable the address:** Pass **`isEnabled`**. A disabled address refunds new deposits, and you cannot re-enable a single-use address after it receives a deposit.
+- **Disable or re-enable the address:** Pass **`isEnabled`**. A disabled address refunds new deposits, or holds them for recovery when the quote has no `refundTo`. You cannot re-enable a single-use address after it receives a deposit.
 - **Change pricing:** Update the address's fixed rate or fee sponsorship. Only the API key that created the address can change these settings, and new pricing applies to deposits quoted after the update.
 
 Fields you omit keep their current value.
@@ -847,11 +847,13 @@ The `requestId` in the quote response is not always the request that fills. Depe
 Poll the [Get Requests API](/references/api/get-requests) with the **`depositAddress`** query parameter. This is the canonical way to monitor a deposit-address order because every request that fills from the address, original or regenerated, carries the same `depositAddress`:
 
 ```bash
-curl -X GET "https://api.relay.link/requests/v3?depositAddress=DEPOSIT_ADDRESS&sortBy=updatedAt&sortDirection=desc&limit=20" \
+curl -X GET "https://api.relay.link/requests/v3?depositAddress=DEPOSIT_ADDRESS&includePendingRequests=true&sortBy=updatedAt&sortDirection=desc&limit=20" \
   -H "x-api-key: YOUR_API_KEY"
 ```
 
-The response lists one entry in `requests` per deposit that Relay detected, and an empty list before the first deposit. For each entry, read these fields:
+Pass `includePendingRequests=true` so the response includes requests that are still in progress. Without it, `GET /requests/v3` returns only requests in a final status, so an empty list does not mean that no deposit arrived. Only the API key that created the quote can see its pending requests.
+
+With the flag, the response lists one entry in `requests` per deposit that Relay detected, and an empty list before the first deposit. For each entry, read these fields:
 
 - **`id`**: The `requestId` that owns this deposit's fill.
 - **`status`**: The request's current status.
@@ -871,7 +873,7 @@ Poll by `depositAddress` rather than by the quote-time `requestId` so you see ev
 When a deposit moves to a new `requestId`, the quote-time `requestId` may not reach `success`. `GET /intents/status/v3` can keep returning `waiting` for it even after the new request succeeds.
 
 <Warning>
-A quote-time `requestId` that stays `waiting` does not mean the deposit is stuck. Check the deposit address with `GET /requests/v3` before treating it as missing.
+A quote-time `requestId` that stays `waiting` does not mean the deposit is stuck. Check the deposit address with `GET /requests/v3` and `includePendingRequests=true` before treating it as missing.
 </Warning>
 
 ### Request-Level Status
