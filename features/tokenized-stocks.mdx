@@ -5,7 +5,7 @@ description: "Enable tokenized stock and real-world asset (RWA) routes for your 
 keywords: ["real-world assets", "real world assets", "RWA", "RWAs", "tokenized assets", "tokenized stocks", "tokenized ETFs", "tokenized commodities", "tokenized treasuries", "pre-IPO"]
 ---
 
-Relay lets your Apps quote and fill routes that include tokenized stocks and other real-world assets (RWAs), such as the Tesla and NVIDIA stock tokens on Robinhood Chain.
+Relay lets your Apps quote and fill routes that include tokenized stocks and other real-world assets (RWAs).
 
 Relay classifies tokenized RWAs across stocks, ETFs, pre-IPO assets, commodities, and treasuries in currency metadata. Access is off by default. An App admin can turn it on in the [Relay Dashboard](https://dashboard.relay.link/apps) with the **Tokenized stocks** toggle.
 
@@ -42,7 +42,7 @@ An admin can turn the **Tokenized stocks** toggle off at any time and confirm in
 
 ## How to use it?
 
-Once **Tokenized stocks** is on, quote a tokenized asset like any other token. Pass its contract address as `originCurrency` or `destinationCurrency` to [`/quote/v3`](/references/api/get-quote-v3). Identify each tokenized stock or real-world asset by its chain and contract address rather than its symbol. Many unrelated tokens share a ticker, so a token named `TSLA` is not necessarily a tokenized stock.
+Once **Tokenized stocks** is on, quote a tokenized asset like any other token. Pass its contract address as `originCurrency` or `destinationCurrency` to [`/quote/v3`](/references/api/get-quote-v3). Identify each tokenized stock or real-world asset by its chain and contract address rather than its symbol. Many unrelated tokens share a ticker, so a token with a stock's ticker is not necessarily a tokenized stock.
 
 ### Identify real-world assets (RWAs)
 
