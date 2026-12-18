@@ -28,11 +28,12 @@ of opening the first match directly.
 
 ## 2026-12-18 — Turn on tokenized stocks for an App
 
-**Added** — App admins can now turn on tokenized stocks for an App themselves. Open the App's
-**Features** section, turn on the **Tokenized stocks** toggle, and agree to Relay's Terms of
-Service. The App's API keys can then quote and fill routes that include tokenized stocks. You
-are responsible for preventing users in restricted regions from accessing them. For more
-information, see [Tokenized Stocks](/features/tokenized-stocks).
+**Added** — App admins can now turn on tokenized-asset routes, such as tokenized stocks and
+other real-world assets (RWAs), for an App themselves. Open the App's **Features** section, turn
+on the **Tokenized stocks** toggle, and agree to Relay's Terms of Service. The App's API keys can
+then quote and fill tokenized-asset routes. You are responsible for geofencing your users and following each
+asset issuer's rules. For more information, see
+[Tokenized Stocks and Real-World Assets](/features/tokenized-stocks).
 
 ## 2026-10-23 — Apps now contain your API keys and their configuration
 
