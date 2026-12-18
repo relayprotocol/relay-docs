@@ -167,3 +167,7 @@ useQuote
 useRequests
 ^API$
 ^Relay$
+RWA(s)?
+ETF(s)?
+IPO
+[Gg]eofenc(e|es|ed|ing)

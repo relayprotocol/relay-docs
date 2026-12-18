@@ -55,7 +55,8 @@
               "features/fast-fill",
               "features/gasless-swaps",
               "features/price-stabilization",
-              "features/routing-integration-models"
+              "features/routing-integration-models",
+            "features/tokenized-stocks"
             ]
           },
           {

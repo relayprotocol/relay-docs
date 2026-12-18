@@ -47,7 +47,7 @@ These are known validation and routing issues that developers should gracefully 
 | `UNAUTHORIZED`                                | The user is not authenticated or lacks valid authorization.                |
 | `UNAUTHORIZED_QUOTE`                          | The quote request has no valid API key or access token. `/quote/v3` returns it with HTTP `401` on every unauthenticated request. |
 | `UNSUPPORTED_CHAIN`                           | The specified chain is not supported by the platform.                      |
-| `UNSUPPORTED_CURRENCY`                        | The specified currency is not supported for input or output, or the token pair cannot be priced. |
+| `UNSUPPORTED_CURRENCY`                        | The specified currency is not supported for input or output, or the token pair cannot be priced. Also returned for a tokenized stock when your App does not have [tokenized stocks](/features/tokenized-stocks) enabled. |
 | `UNSUPPORTED_EXECUTION_TYPE`                  | The execution type used is not supported for fee estimation or execution.  |
 | `UNSUPPORTED_ROUTE`                           | The swap route combination is not supported.                               |
 | `USER_RECIPIENT_MISMATCH`                     | User and recipient addresses must match for this type of swap.             |
