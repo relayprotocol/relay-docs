@@ -26,6 +26,14 @@ of opening the first match directly.
 
 <!-- Entries below, newest first. -->
 
+## 2026-12-18 — Turn on tokenized stocks for an App
+
+**Added** — App admins can now turn on tokenized stocks for an App themselves. Open the App's
+**Features** section, turn on the **Tokenized stocks** toggle, and agree to Relay's Terms of
+Service. The App's API keys can then quote and fill routes that include tokenized stocks. You
+are responsible for preventing users in restricted regions from accessing them. For more
+information, see [Tokenized Stocks](/features/tokenized-stocks).
+
 ## 2026-10-23 — Apps now contain your API keys and their configuration
 
 **Added** — The Dashboard now organizes your integration into Apps. Each App contains API keys

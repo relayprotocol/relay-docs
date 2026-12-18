@@ -1,0 +1,171 @@
+---
+title: "Tokenized Stocks"
+description: "Turn on tokenized stock routes for your App and handle them in your integration"
+---
+
+Tokenized Stocks is a feature that lets your App's API keys quote and fill routes that include tokenized stocks, such as the Robinhood Stock Tokens on Robinhood Chain. Tokenized stocks are off by default. An admin turns them on per App in the [Relay Dashboard](https://dashboard.relay.link/apps).
+
+## Requirements
+
+Before you can quote tokenized stocks, you need:
+
+1. **An App and API key** — Relay checks access by the App that sends the quote request. Create an App and API key in the [Relay Dashboard](https://dashboard.relay.link/apps); see [Apps, API keys, and Rate Limits](/references/api/api-keys) for details.
+2. **Tokenized stocks enabled for your App** — An admin turns them on from the App's **Features** section and agrees to Relay's [Terms of Service](https://relay.link/terms). See [Enable tokenized stocks in the Dashboard](#enable-tokenized-stocks-in-the-dashboard).
+3. **Regional controls in your product** — Tokenized stocks are restricted in some regions. You are responsible for preventing users in those regions from accessing them.
+
+---
+
+## Enable tokenized stocks in the Dashboard
+
+Tokenized stocks are self-serve in the [Relay Dashboard](https://dashboard.relay.link). You need the **Admin** role in your Dashboard organization to turn them on or off.
+
+1. Sign in to the [Relay Dashboard](https://dashboard.relay.link) and open **Apps** in the sidebar.
+2. Select the App you want to enable tokenized stocks on.
+3. On the **General** tab, scroll to the **Features** section and turn on the **Tokenized stocks** toggle.
+4. Read the notice in the **Enable Tokenized stocks** dialog, check **I agree to Relay's Terms of Service**, and click **Enable Tokenized stocks**.
+
+The setting applies to every API key in that App; other Apps in your organization remain unchanged. If one of your products should not route tokenized stocks, give it its own App.
+
+### Disable tokenized stocks
+
+An admin can turn the **Tokenized stocks** toggle off at any time and confirm in the **Disable Tokenized stocks** dialog. The App's API keys can then no longer quote or fill routes that include tokenized stocks.
+
+---
+
+## How to use it?
+
+Once tokenized stocks are enabled, you quote them like any other token: pass the token's contract address as `originCurrency` or `destinationCurrency` to [`/quote/v3`](/references/api/get-quote-v3). Identify a tokenized stock by its chain and contract address, not its symbol. Many unrelated tokens share a ticker, so a token named `TSLA` is not necessarily a tokenized stock.
+
+To label tokenized assets in your UI, read **`metadata.rwa`** on a currency. [`/currencies/v2`](/references/api/get-currencies-v2) returns it for each currency, and `/quote/v3` returns it on the currencies in `details` and `fees`. The object holds **`assetType`** (`stock`, `etf`, `pre_ipo`, `commodity`, `treasury`, or `null`) and **`issuer`**; see [Stablecoin and tokenized-asset labels](/references/api/api_guides/migrating-to-currencies-v2#stablecoin-and-tokenized-asset-labels) for how Relay derives it.
+
+### Example
+
+This example looks up a tokenized stock, flags it in your product, and handles the quote error your App receives when tokenized stocks are not enabled.
+
+<CodeGroup>
+```typescript SDK expandable
+import {
+  APIError,
+  createClient,
+  getClient,
+  MAINNET_RELAY_API,
+} from "@relayprotocol/relay-sdk";
+
+// 1. Initialize the Relay client. Keep the API key on your backend.
+createClient({
+  baseApiUrl: MAINNET_RELAY_API,
+  apiKey: "YOUR_API_KEY",
+  source: "YOUR_APP_NAME",
+});
+
+const ROBINHOOD_CHAIN_ID = 4663;
+const TOKEN_ADDRESS = "0x322f0929c4625ed5bad873c95208d54e1c003b2d"; // Tesla (Robinhood Tokenized Stock)
+
+// 2. Look up the token to check whether it is a tokenized asset
+const response = await fetch("https://api.relay.link/currencies/v2", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    chainIds: [ROBINHOOD_CHAIN_ID],
+    address: TOKEN_ADDRESS,
+    limit: 1,
+  }),
+});
+const [currency] = await response.json();
+
+if (currency?.metadata?.rwa) {
+  // Apply your regional controls before you request a quote
+  console.log(`${currency.symbol} is a tokenized ${currency.metadata.rwa.assetType ?? "asset"}`);
+}
+
+// 3. Request a quote and handle a missing opt-in
+try {
+  const quote = await getClient().actions.getQuote({
+    chainId: 8453, // Base
+    toChainId: ROBINHOOD_CHAIN_ID,
+    currency: "0x0000000000000000000000000000000000000000", // ETH
+    toCurrency: TOKEN_ADDRESS,
+    amount: "10000000000000000", // 0.01 ETH
+    tradeType: "EXACT_INPUT",
+    user: "WALLET_ADDRESS",
+    recipient: "WALLET_ADDRESS",
+  });
+  console.log(quote.details?.currencyOut);
+} catch (error) {
+  if (error instanceof APIError && error.rawError?.errorCode === "UNSUPPORTED_CURRENCY") {
+    // The token is unsupported for this App, for example because
+    // tokenized stocks are not enabled for it in the Relay Dashboard
+  }
+  throw error;
+}
+```
+
+```typescript API expandable
+const ROBINHOOD_CHAIN_ID = 4663;
+const TOKEN_ADDRESS = "0x322f0929c4625ed5bad873c95208d54e1c003b2d"; // Tesla (Robinhood Tokenized Stock)
+
+// 1. Look up the token to check whether it is a tokenized asset
+const currencies = await fetch("https://api.relay.link/currencies/v2", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    chainIds: [ROBINHOOD_CHAIN_ID],
+    address: TOKEN_ADDRESS,
+    limit: 1,
+  }),
+}).then((res) => res.json());
+
+const rwa = currencies[0]?.metadata?.rwa;
+if (rwa) {
+  // Apply your regional controls before you request a quote
+  console.log(`Tokenized ${rwa.assetType ?? "asset"} issued by ${rwa.issuer ?? "unknown issuer"}`);
+}
+
+// 2. Request a quote
+const response = await fetch("https://api.relay.link/quote/v3", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "x-api-key": "YOUR_API_KEY",
+  },
+  body: JSON.stringify({
+    user: "WALLET_ADDRESS",
+    originChainId: 8453, // Base
+    originCurrency: "0x0000000000000000000000000000000000000000", // ETH
+    destinationChainId: ROBINHOOD_CHAIN_ID,
+    destinationCurrency: TOKEN_ADDRESS,
+    amount: "10000000000000000", // 0.01 ETH
+    tradeType: "EXACT_INPUT",
+  }),
+});
+const quote = await response.json();
+
+// 3. Handle a missing opt-in
+if (!response.ok) {
+  if (quote.errorCode === "UNSUPPORTED_CURRENCY") {
+    // The token is unsupported for this App, for example because
+    // tokenized stocks are not enabled for it in the Relay Dashboard
+  }
+  throw new Error(quote.message);
+}
+
+console.log(quote.details.currencyOut.currency.metadata.rwa);
+```
+</CodeGroup>
+
+### When tokenized stocks are not enabled
+
+When an App without access quotes a route that includes a tokenized stock, `/quote/v3` rejects it with `400`, `errorCode: "UNSUPPORTED_CURRENCY"`, and `message: "Unsupported currency"`. Relay returns the same error for other unsupported tokens, so check that the token is a tokenized stock and that the App has tokenized stocks enabled before you contact [Support](/resources/support).
+
+### Regional restrictions in the Swap Widget
+
+If you use the RelayKit [Swap Widget](/references/relay-kit/ui/swap-widget), it can show a region-restricted state for a token your user can't trade. Return a `REGION_RESTRICTED` error from your backend's quote proxy, or pass the **`getTokenRegionRestriction`** prop to flag a token as soon as the user selects it. The widget only displays the state; your backend still decides who can trade.
+
+---
+
+## Caveats
+
+* Relay does not restrict your users by region on your behalf. Your App's setting decides whether its API keys can route tokenized stocks, and you decide which of your users can reach them.
+* Restrictions on [relay.link](https://relay.link) apply only to relay.link and do not change what your App can quote.
+* `metadata.rwa` is a classification label that can take up to a day to update. Use it to flag tokens in your UI, and use the quote response to confirm whether your App can route a token.
+* We recommend protecting your API key on the backend by not exposing it to the client.
