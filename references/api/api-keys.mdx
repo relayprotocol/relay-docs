@@ -5,6 +5,39 @@ description: "Create Apps and API keys in the Relay Dashboard to authenticate re
 
 Relay enforces rate limits to keep the platform reliable for every integrator. You manage API keys in the [Relay Dashboard](https://dashboard.relay.link) — create new API keys, rotate existing ones, and inspect individual requests. Default limits listed below apply to self-serve API keys.
 
+## Before you create an organization
+
+You manage Apps and API keys inside a Dashboard organization, so set up an organization first. The Dashboard checks these details before creating one:
+
+- **Organization name** — required; 3 to 25 characters, specific to your project or organization, and not already used by another organization. The Dashboard rejects generic names such as `Test` or `Demo`. A name that matches a well-known brand requires a company email address or SSO.
+- **Use case** — required; select at least one way your project will use Relay. If you select **Other**, describe it.
+- **Website** — required; enter your project or organization website on a public domain. The Dashboard checks that the site loads and rejects `localhost`, IP addresses, domains that resolve to private network addresses, and URLs with a non-standard port. The Dashboard also rejects social profiles, code-hosting pages such as GitHub or GitLab, link-in-bio pages, short links, and placeholder domains such as `example.com`.
+- **X handle** — required. A Telegram handle is optional.
+- **How you heard about Relay** — required.
+
+You can't create another organization if you already belong to one. If your team already has an organization, ask a member to [invite you](#organization-limits) instead.
+
+### If you don't have everything yet
+
+- **You don't have a company.** You don't need one: individual developers and private projects can create an organization and get a standard API key.
+- **You don't have a public website yet, or your app only runs on `localhost`.** Publish a simple public page describing your project and enter its URL. Only the page needs to be public; your app, backend, or bot can stay private.
+- **You don't have an X account.** Create one and enter its handle.
+- **Relay set up your integration before the Dashboard existed.** Select **Import existing organization** and enter the one-time Integrator Code from Support. Support issues these codes only for existing integrations.
+
+{/* OPEN QUESTION Q1: exception path for developers who cannot publish a website. Leave out until policy is confirmed. */}
+{/* OPEN QUESTION Q2: whether to say the X handle is not verified, and whether it must belong to the project. */}
+{/* OPEN QUESTION Q3: whether the docs may promise that a simple page is enough, given any review after the organization is created. */}
+{/* OPEN QUESTION Q4: whether to name free hosting options that pass the website check. */}
+
+<Warning>
+**Draft: open policy questions. Remove this warning before publishing.**
+
+1. Developers who cannot publish a website have no confirmed path. Decide whether this page states that no exceptions exist or directs them to Support.
+2. Confirm the X handle wording, including whether to comment on verification or state whether the handle must belong to the project.
+3. Confirm whether a simple project page is enough, including under any review once the organization exists.
+4. Decide whether to name free hosting options that pass the website check.
+</Warning>
+
 ## Apps and API keys
 
 An App represents one integration, for example a product or an environment. The App owns the configuration that Relay applies to that integration: the rate limit tier, features, the webhook, IP and origin restrictions, the fee sponsorship wallet, and [App Fees](/features/app-fees) settings. An API key is a credential that authenticates requests for one App. All keys in an App use the App's configuration.
