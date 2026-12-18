@@ -1,11 +1,13 @@
 ---
 title: "Tokenized Stocks and Real-World Assets (RWAs)"
 sidebarTitle: "Tokenized Stocks & RWAs"
-description: "Enable tokenized stock and real-world asset (RWA) routes for your App and identify tokenized assets in your integration"
+description: "Enable tokenized stock and real-world asset (RWA) routes for your App"
 keywords: ["real-world assets", "real world assets", "RWA", "RWAs", "tokenized assets", "tokenized stocks", "tokenized ETFs", "tokenized commodities", "tokenized treasuries", "pre-IPO"]
 ---
 
-Relay lets your App's API keys quote and fill routes that include tokenized stocks and other tokenized real-world assets (RWAs), such as Robinhood Stock Tokens on Robinhood Chain. Relay classifies tokenized RWAs across stocks, ETFs, pre-IPO assets, commodities, and treasuries in currency metadata. Access is off by default; an admin turns it on per App in the [Relay Dashboard](https://dashboard.relay.link/apps) with the **Tokenized stocks** toggle, which controls tokenized-asset routes for the App.
+Relay lets your App's API keys quote and fill routes that include tokenized stocks and other real-world assets (RWAs). One example is the Robinhood Stock Tokens on Robinhood Chain.
+
+Relay classifies tokenized RWAs across stocks, ETFs, pre-IPO assets, commodities, and treasuries in currency metadata. Access is off by default. An App admin can turn it on in the [Relay Dashboard](https://dashboard.relay.link/apps) with the **Tokenized stocks** toggle.
 
 <Warning>
 You are responsible for geofencing your users and following each asset issuer's rules, including eligibility and transfer restrictions. Relay does not geofence your users on your behalf.
@@ -15,8 +17,8 @@ You are responsible for geofencing your users and following each asset issuer's 
 
 Before you can quote tokenized-asset routes, you need:
 
-1. **An App and API key:** Relay checks access by the App that sends the quote request. Create an App and API key in the [Relay Dashboard](https://dashboard.relay.link/apps); see [Apps, API keys, and Rate Limits](/references/api/api-keys) for details.
-2. **Tokenized stocks enabled for your App:** An admin turns on the **Tokenized stocks** toggle in the App's **Features** section and agrees to Relay's [Terms of Service](https://relay.link/terms). See [Enable tokenized-asset routes in the Dashboard](#enable-tokenized-asset-routes-in-the-dashboard).
+1. **An App and API key:** Relay checks access by the App that sends the quote request. Create an App and API key in the [Relay Dashboard](https://dashboard.relay.link/apps). See [Apps, API keys, and Rate Limits](/references/api/api-keys) for details.
+2. **Tokenized stocks enabled for your App:** An admin turns on the **Tokenized stocks** toggle in the App's **Features** section. They also agree to Relay's [Terms of Service](https://relay.link/terms). See [Enable tokenized-asset routes in the Dashboard](#enable-tokenized-asset-routes-in-the-dashboard).
 3. **Regional and issuer controls in your product:** The Dashboard notice states: "Tokenized stocks are restricted in some regions. You are responsible for preventing users in those regions from accessing them." You are also responsible for following each asset issuer's eligibility and transfer rules.
 
 ---
@@ -40,7 +42,7 @@ An admin can turn the **Tokenized stocks** toggle off at any time and confirm in
 
 ## How to use it?
 
-Once you enable **Tokenized stocks** for your App, quote a tokenized asset like any other token by passing its contract address as `originCurrency` or `destinationCurrency` to [`/quote/v3`](/references/api/get-quote-v3). Identify each tokenized stock or real-world asset by its chain and contract address rather than its symbol. Many unrelated tokens share a ticker, so a token named `TSLA` is not necessarily a tokenized stock.
+Once **Tokenized stocks** is on, quote a tokenized asset like any other token. Pass its contract address as `originCurrency` or `destinationCurrency` to [`/quote/v3`](/references/api/get-quote-v3). Identify each tokenized stock or real-world asset by its chain and contract address rather than its symbol. Many unrelated tokens share a ticker, so a token named `TSLA` is not necessarily a tokenized stock.
 
 ### Identify real-world assets (RWAs)
 
@@ -50,7 +52,7 @@ The **`metadata.rwa`** object contains **`assetType`** and **`issuer`**. Relay s
 
 ### Example
 
-This example looks up a tokenized stock, checks its **`metadata.rwa`** label so your product can apply regional controls, and handles the quote error your App receives when tokenized-asset routes are not enabled.
+This example looks up a tokenized stock and checks its **`metadata.rwa`** label, so your product can apply regional controls. It then handles the quote error your App gets when tokenized-asset routes are off.
 
 <CodeGroup>
 ```typescript SDK expandable
@@ -165,19 +167,19 @@ console.log(quote.details.currencyOut.currency.metadata.rwa);
 
 ### When tokenized-asset routes are not enabled
 
-When an App without access quotes a tokenized-asset route, `/quote/v3` rejects the request with `400`, `errorCode: "UNSUPPORTED_CURRENCY"`, and `message: "Unsupported currency"`. Relay returns the same error for other unsupported tokens, so check that the token is a supported tokenized asset and that **Tokenized stocks** is enabled for your App before you contact [Support](/resources/support).
+When an App without access quotes a tokenized-asset route, `/quote/v3` rejects the request with `400`, `errorCode: "UNSUPPORTED_CURRENCY"`, and `message: "Unsupported currency"`. Relay returns the same error for other unsupported tokens. Before you contact [Support](/resources/support), check that the token is a supported tokenized asset and that **Tokenized stocks** is on for your App.
 
 ### Regional restrictions for RWAs and the Swap Widget
 
-You are responsible for geofencing your users and following each asset issuer's rules, including eligibility and transfer restrictions, for every tokenized stock or real-world asset your product offers. Relay does not geofence your users on your behalf.
+You are responsible for geofencing your users and following each asset issuer's rules, including eligibility and transfer restrictions. This applies to every tokenized stock or real-world asset your product offers. Relay does not geofence your users on your behalf.
 
-If you use the RelayKit [Swap Widget](/references/relay-kit/ui/swap-widget), you can display a region-restricted state for any token a user cannot trade. Return a `REGION_RESTRICTED` error from your backend's quote proxy, or pass the **`getTokenRegionRestriction`** prop to flag a token as soon as the user selects it. The widget only renders the blocked state, so your backend still enforces who can trade.
+If you use the RelayKit [Swap Widget](/references/relay-kit/ui/swap-widget), you can display a region-restricted state for any token a user cannot trade. Return a `REGION_RESTRICTED` error from your backend's quote proxy. You can also pass the **`getTokenRegionRestriction`** prop to flag a token as soon as the user selects it. The widget only renders the blocked state, so your backend still enforces who can trade.
 
 ---
 
 ## Caveats
 
-* Relay does not geofence your users on your behalf. Your App's **Tokenized stocks** setting controls whether its API keys can quote and fill tokenized-asset routes, and you control which of your users can access them.
+* Relay does not geofence your users on your behalf. Your App's **Tokenized stocks** setting controls whether its API keys can quote and fill tokenized-asset routes. You control which of your users can access them.
 * Restrictions on [relay.link](https://relay.link) apply only to relay.link and do not change what your App can quote.
-* `metadata.rwa` is a classification label that can take up to a day to update. Use it to flag tokenized real-world assets in your UI, and rely on the quote response to confirm whether your App can route a token.
+* `metadata.rwa` is a classification label that can take up to a day to update. Use it to flag real-world assets in your UI. Use the quote response to confirm whether your App can route a token.
 * We recommend protecting your API key on the backend by not exposing it to the client.
