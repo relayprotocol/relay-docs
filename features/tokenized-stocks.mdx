@@ -104,9 +104,8 @@ try {
   });
   console.log(quote.details?.currencyOut);
 } catch (error) {
-  if (error instanceof APIError && error.rawError?.errorCode === "UNSUPPORTED_CURRENCY") {
-    // The token is unsupported for this App, for example because
-    // tokenized stocks are not enabled for it in the Relay Dashboard
+  if (error instanceof APIError && error.rawError?.errorCode === "RWA_ACCESS_REQUIRED") {
+    // Tokenized stocks are not enabled for this App in the Relay Dashboard
   }
   throw error;
 }
@@ -154,9 +153,8 @@ const quote = await response.json();
 
 // 3. Handle a missing opt-in
 if (!response.ok) {
-  if (quote.errorCode === "UNSUPPORTED_CURRENCY") {
-    // The token is unsupported for this App, for example because
-    // tokenized stocks are not enabled for it in the Relay Dashboard
+  if (quote.errorCode === "RWA_ACCESS_REQUIRED") {
+    // Tokenized stocks are not enabled for this App in the Relay Dashboard
   }
   throw new Error(quote.message);
 }
@@ -167,7 +165,7 @@ console.log(quote.details.currencyOut.currency.metadata.rwa);
 
 ### When tokenized-asset routes are not enabled
 
-When an App without access quotes a tokenized-asset route, `/quote/v3` rejects the request with `400`, `errorCode: "UNSUPPORTED_CURRENCY"`, and `message: "Unsupported currency"`. Relay returns the same error for other unsupported tokens. Before you contact [Support](/resources/support), check that the token is a supported tokenized asset and that **Tokenized stocks** is on for your App.
+When an App without access quotes a tokenized-asset route, `POST /quote/v3` returns `400` with `errorCode: "RWA_ACCESS_REQUIRED"` and `message: "Tokenized stocks are not enabled for this app."`. Match on `errorCode`, not `message`. To fix it, turn on **Tokenized stocks** for your App. See [`RWA_ACCESS_REQUIRED`](/references/api/api_core_concepts/handling-errors#expected-errors) in Handling Quote Errors.
 
 ### Regional restrictions for RWAs and the Swap Widget
 

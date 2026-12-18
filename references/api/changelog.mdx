@@ -3,6 +3,10 @@ title: "API Changelog"
 description: "Record of breaking changes, deprecations, and notable additions to the Relay API"
 ---
 
+## 2026-12-18 — `RWA_ACCESS_REQUIRED` on `POST /quote/v3`
+
+**Added** — `POST /quote/v3`: returns `400` with `RWA_ACCESS_REQUIRED` when the input or output token is a [tokenized real-world asset](/references/api/api_guides/migrating-to-currencies-v2#stablecoin-and-tokenized-asset-labels) and the App is not enabled for tokenized stocks. Apps opt in from the Dashboard. See [Handling Quote Errors](/references/api/api_core_concepts/handling-errors#expected-errors).
+
 ## 2026-12-16 — `baseFees` always returned on `GET /chains`
 
 **Behavior change** — `GET /chains`: each chain and `erc20Currencies[]` entry now always includes the **`baseFees`** object (`{ withdrawal, deposit }`, in bps), which the response could previously omit. The `baseFees` values use the same calculation as before, and the sibling `withdrawalFee` and `depositFee` fields are unchanged. If you treated `baseFees` as optional, you can now rely on it being present.
