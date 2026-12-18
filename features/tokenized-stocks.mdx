@@ -173,7 +173,7 @@ When an App without access quotes a tokenized-asset route, `/quote/v3` rejects t
 
 You are responsible for geofencing your users and following each asset issuer's rules, including eligibility and transfer restrictions. This applies to every tokenized stock or real-world asset your product offers. Relay does not geofence your users on your behalf.
 
-If you use the RelayKit [Swap Widget](/references/relay-kit/ui/swap-widget), you can display a region-restricted state for any token a user cannot trade. Return a `REGION_RESTRICTED` error from your backend's quote proxy. You can also pass the **`getTokenRegionRestriction`** prop to flag a token as soon as the user selects it. The widget only renders the blocked state, so your backend still enforces who can trade.
+If you use the RelayKit [Swap Widget](/references/relay-kit/ui/swap-widget) with `@relayprotocol/relay-kit-ui` 13.3.0 or later, you can display a region-restricted state for any token a user cannot trade. Return a `REGION_RESTRICTED` error from your backend's quote proxy. You can also pass the **`getTokenRegionRestriction`** prop to flag a token as soon as the user selects it. The widget only renders the blocked state, so your backend still enforces who can trade.
 
 ---
 
