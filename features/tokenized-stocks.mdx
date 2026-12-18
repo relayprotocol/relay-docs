@@ -18,7 +18,7 @@ You are responsible for geofencing your users and following each asset issuer's 
 Before you can quote tokenized-asset routes, you need:
 
 1. **An App and API key:** Relay checks access by the App that sends the quote request. Create an App and API key in the [Relay Dashboard](https://dashboard.relay.link/apps). See [Apps, API keys, and Rate Limits](/references/api/api-keys) for details.
-2. **Tokenized stocks enabled for your App:** An admin turns on the **Tokenized stocks** toggle in the App's **Features** section. They also agree to Relay's [Terms of Service](https://relay.link/terms). See [Enable tokenized-asset routes in the Dashboard](#enable-tokenized-asset-routes-in-the-dashboard).
+2. **Tokenized stocks enabled for your App:** An admin turns on the **Tokenized stocks** toggle in the App's **Features** section. They also agree to Relay's [Terms of Service](https://relay.link/terms). See [Enable tokenized-asset routes in the Dashboard](#enable-tokenized-asset-routes-in-the-dashboard). If you can't sign in to the Dashboard or aren't an Admin, contact [Support](/resources/support) to get access to your App's organization.
 3. **Regional and issuer controls in your product:** The Dashboard notice states: "Tokenized stocks are restricted in some regions. You are responsible for preventing users in those regions from accessing them." You are also responsible for following each asset issuer's eligibility and transfer rules.
 
 ---
@@ -165,7 +165,7 @@ console.log(quote.details.currencyOut.currency.metadata.rwa);
 
 ### When tokenized-asset routes are not enabled
 
-When an App without access quotes a tokenized-asset route, `POST /quote/v3` returns `400` with `errorCode: "RWA_ACCESS_REQUIRED"` and `message: "Tokenized stocks are not enabled for this app."`. Match on `errorCode`, not `message`. To fix it, turn on **Tokenized stocks** for your App. See [`RWA_ACCESS_REQUIRED`](/references/api/api_core_concepts/handling-errors#expected-errors) in Handling Quote Errors.
+When an App without access quotes a tokenized-asset route, `POST /quote/v3` returns `400` with `errorCode: "RWA_ACCESS_REQUIRED"` and `message: "Tokenized stocks are not enabled for this app."`. The check applies whether the tokenized asset is the token you buy or the token you sell. Match on `errorCode`, not `message`. To fix it, turn on **Tokenized stocks** for your App. See [`RWA_ACCESS_REQUIRED`](/references/api/api_core_concepts/handling-errors#expected-errors) in Handling Quote Errors.
 
 ### Regional restrictions for RWAs and the Swap Widget
 
@@ -178,6 +178,6 @@ If you use the RelayKit [Swap Widget](/references/relay-kit/ui/swap-widget) with
 ## Caveats
 
 * Relay does not geofence your users on your behalf. Your App's **Tokenized stocks** setting controls whether its API keys can quote and fill tokenized-asset routes. You control which of your users can access them.
-* Restrictions on [relay.link](https://relay.link) apply only to relay.link and do not change what your App can quote.
+* Restrictions on [relay.link](https://relay.link) apply only to relay.link and do not change what your App can quote. Access on relay.link is separate, so your App needs **Tokenized stocks** turned on to quote the same tokens.
 * `metadata.rwa` is a classification label that can take up to a day to update. Use it to flag real-world assets in your UI. Use the quote response to confirm whether your App can route a token.
 * We recommend protecting your API key on the backend by not exposing it to the client.
