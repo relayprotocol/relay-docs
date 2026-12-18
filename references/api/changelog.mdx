@@ -3,11 +3,9 @@ title: "API Changelog"
 description: "Record of breaking changes, deprecations, and notable additions to the Relay API"
 ---
 
-## 2026-12-18 — `RWA_ACCESS_REQUIRED` on quote routes for tokenized-asset denials
+## 2026-12-18 — `RWA_ACCESS_REQUIRED` on `POST /quote/v3`
 
-**Added** — `POST /quote`, `POST /quote/v2`, and `POST /quote/v3`: a new `400` error code, `RWA_ACCESS_REQUIRED`, is now returned when the request is authenticated with an App key, the App is not enabled for tokenized stocks, and the quote's input or output token is a [tokenized real-world asset](/references/api/api_guides/migrating-to-currencies-v2#stablecoin-and-tokenized-asset-labels). The response `message` names the restriction; integrators should match on `errorCode`. See [Handling Quote Errors](/references/api/api_core_concepts/handling-errors#expected-errors).
-
-**Behavior change** — The same denial on other callers is unchanged: unauthenticated quotes, keys with no App, and requests to the order-creation and deposit-address routes continue to return `UNSUPPORTED_CURRENCY`. Apps opt in to tokenized stocks from the Dashboard.
+**Added** — `POST /quote/v3`: returns `400` with `RWA_ACCESS_REQUIRED` when the input or output token is a [tokenized real-world asset](/references/api/api_guides/migrating-to-currencies-v2#stablecoin-and-tokenized-asset-labels) and the App is not enabled for tokenized stocks. Apps opt in from the Dashboard. See [Handling Quote Errors](/references/api/api_core_concepts/handling-errors#expected-errors).
 
 ## 2026-12-16 — `baseFees` always returned on `GET /chains`
 
