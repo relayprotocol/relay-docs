@@ -3,6 +3,12 @@ title: "API Changelog"
 description: "Record of breaking changes, deprecations, and notable additions to the Relay API"
 ---
 
+## 2026-12-18 — `POST /withdrawals/request` binds the signed payload to `depository` and `expiration`
+
+**Added** — `POST /withdrawals/request` (prepare, no `signature`): the response now includes **`depository`**, the protocol depository address on the withdrawal chain. Returned on every supported chain including Bitcoin, and reattached to cached Bitcoin prepare responses. Preparation on a chain without a configured depository now fails fast with `500`; previously only execute failed.
+
+**Added** — `POST /withdrawals/request` (execute, with `signature`): the request body accepts an optional **`ownerSignatureExpiration`** (integer, unix seconds). The owner now signs a bound payload that includes the `depository` prepare returned and an `expiration` matching `ownerSignatureExpiration`. The oracle rejects a missing, expired, or too-soon value with `400` when the bound payload is used; current callers that send neither field keep working against the legacy payload. See [Programmatic Withdrawals — Sign the Digest](/references/protocol/guides/withdrawals#step-4-sign-the-digest).
+
 ## 2026-12-16 — `baseFees` always returned on `GET /chains`
 
 **Behavior change** — `GET /chains`: each chain and `erc20Currencies[]` entry now always includes the **`baseFees`** object (`{ withdrawal, deposit }`, in bps), which the response could previously omit. The `baseFees` values use the same calculation as before, and the sibling `withdrawalFee` and `depositFee` fields are unchanged. If you treated `baseFees` as optional, you can now rely on it being present.
