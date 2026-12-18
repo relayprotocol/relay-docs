@@ -7,6 +7,10 @@ description: "Record of breaking changes, deprecations, and notable additions to
 
 **Added** — `POST /quote/v3`: returns `400` with `RWA_ACCESS_REQUIRED` when the input or output token is a [tokenized real-world asset](/references/api/api_guides/migrating-to-currencies-v2#stablecoin-and-tokenized-asset-labels) and the App is not enabled for tokenized stocks. Apps opt in from the Dashboard. See [Handling Quote Errors](/references/api/api_core_concepts/handling-errors#expected-errors).
 
+## 2026-12-17 — RWA access check covers every tagged currency on `POST /quote/v3`
+
+**Behavior change** — `POST /quote/v3`: the tokenized-asset access check now covers every currency that carries a [`metadata.rwa`](/references/api/api_guides/migrating-to-currencies-v2#stablecoin-and-tokenized-asset-labels) label, whether it is the token bought or sold. Previously it covered a shorter list of tokens. A tagged currency that quoted before can now be rejected for an App without access. To quote these currencies, turn on [tokenized stocks](/features/tokenized-stocks) for your App.
+
 ## 2026-12-16 — `baseFees` always returned on `GET /chains`
 
 **Behavior change** — `GET /chains`: each chain and `erc20Currencies[]` entry now always includes the **`baseFees`** object (`{ withdrawal, deposit }`, in bps), which the response could previously omit. The `baseFees` values use the same calculation as before, and the sibling `withdrawalFee` and `depositFee` fields are unchanged. If you treated `baseFees` as optional, you can now rely on it being present.
