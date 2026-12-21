@@ -1,0 +1,183 @@
+---
+title: "Tokenized Stocks and Real-World Assets (RWAs)"
+sidebarTitle: "Tokenized Stocks & RWAs"
+description: "Enable tokenized stock and real-world asset (RWA) routes for your App"
+keywords: ["real-world assets", "real world assets", "RWA", "RWAs", "tokenized assets", "tokenized stocks", "tokenized ETFs", "tokenized commodities", "tokenized treasuries", "pre-IPO"]
+---
+
+Relay lets your Apps quote and fill routes that include tokenized stocks and other real-world assets (RWAs).
+
+Relay classifies tokenized RWAs across stocks, ETFs, pre-IPO assets, commodities, and treasuries in currency metadata. Access is off by default. An App admin can turn it on in the [Relay Dashboard](https://dashboard.relay.link/apps) with the **Tokenized stocks** toggle.
+
+<Warning>
+You are responsible for geofencing your users and following each asset issuer's rules, including eligibility and transfer restrictions. Relay does not geofence your users on your behalf.
+</Warning>
+
+## Requirements
+
+Before you can quote tokenized-asset routes, you need:
+
+1. **An App and API key:** Relay checks access by the App that sends the quote request. Create an App and API key in the [Relay Dashboard](https://dashboard.relay.link/apps). See [Apps, API keys, and Rate Limits](/references/api/api-keys) for details.
+2. **Tokenized stocks enabled for your App:** An admin turns on the **Tokenized stocks** toggle in the App's **Features** section. They also agree to Relay's [Terms of Service](https://relay.link/terms). See [Enable tokenized-asset routes in the Dashboard](#enable-tokenized-asset-routes-in-the-dashboard). If you have a legacy API key and aren't onboarded to the Relay Dashboard yet, contact [Support](/resources/support).
+3. **Regional and issuer controls in your product:** The Dashboard notice states: "Tokenized stocks are restricted in some regions. You are responsible for preventing users in those regions from accessing them." You are also responsible for following each asset issuer's eligibility and transfer rules.
+
+---
+
+## Enable tokenized-asset routes in the Dashboard
+
+The toggle is named **Tokenized stocks** and controls tokenized-asset routes for your App. You can turn it on or off yourself in the [Relay Dashboard](https://dashboard.relay.link) if you have the **Admin** role in your Dashboard organization.
+
+1. Sign in to the [Relay Dashboard](https://dashboard.relay.link) and open **Apps** in the sidebar.
+2. Select the App where you want to enable tokenized-asset routes.
+3. On the **General** tab, scroll to the **Features** section and turn on the **Tokenized stocks** toggle.
+4. Read the notice in the **Enable Tokenized stocks** dialog, check **I agree to Relay's Terms of Service**, and click **Enable Tokenized stocks**.
+
+The setting applies to every API key in that App, while other Apps in your organization stay unchanged. If one of your products should not route tokenized assets, give it its own App.
+
+### Disable tokenized-asset routes
+
+An admin can turn the **Tokenized stocks** toggle off at any time and confirm in the **Disable Tokenized stocks** dialog. Once disabled, the App's API keys can no longer quote or fill tokenized-asset routes.
+
+---
+
+## How to use it?
+
+Once **Tokenized stocks** is on, quote a tokenized asset like any other token. Pass its contract address as `originCurrency` or `destinationCurrency` to [`/quote/v3`](/references/api/get-quote-v3). Identify each tokenized stock or real-world asset by its chain and contract address rather than its symbol. Many unrelated tokens share a ticker, so a token with a stock's ticker is not necessarily a tokenized stock.
+
+### Identify real-world assets (RWAs)
+
+To label tokenized real-world assets (RWAs) in your UI, read **`metadata.rwa`** on the currency object. [`/currencies/v2`](/references/api/get-currencies-v2) returns it for each currency, and `/quote/v3` returns it on the currencies in `details` and `fees`.
+
+The **`metadata.rwa`** object contains **`assetType`** and **`issuer`**. Relay sets **`assetType`** to `stock`, `etf`, `pre_ipo`, `commodity`, `treasury`, or `null` when the asset category is unknown. See [Stablecoin and tokenized-asset labels](/references/api/api_guides/migrating-to-currencies-v2#stablecoin-and-tokenized-asset-labels) for how Relay derives these labels.
+
+### Example
+
+This example looks up a tokenized stock and checks its **`metadata.rwa`** label, so your product can apply regional controls. It then handles the quote error your App gets when tokenized-asset routes are off.
+
+<CodeGroup>
+```typescript SDK expandable
+import {
+  APIError,
+  createClient,
+  getClient,
+  MAINNET_RELAY_API,
+} from "@relayprotocol/relay-sdk";
+
+// 1. Initialize the Relay client. Keep the API key on your backend.
+createClient({
+  baseApiUrl: MAINNET_RELAY_API,
+  apiKey: "YOUR_API_KEY",
+  source: "YOUR_APP_NAME",
+});
+
+const ROBINHOOD_CHAIN_ID = 4663;
+const TOKEN_ADDRESS = "0x322f0929c4625ed5bad873c95208d54e1c003b2d"; // Tesla (Robinhood Tokenized Stock)
+
+// 2. Look up the token to check whether it is a tokenized asset
+const response = await fetch("https://api.relay.link/currencies/v2", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    chainIds: [ROBINHOOD_CHAIN_ID],
+    address: TOKEN_ADDRESS,
+    limit: 1,
+  }),
+});
+const [currency] = await response.json();
+
+if (currency?.metadata?.rwa) {
+  // Apply your regional controls before you request a quote
+  console.log(`${currency.symbol} is a tokenized ${currency.metadata.rwa.assetType ?? "asset"}`);
+}
+
+// 3. Request a quote and handle a missing opt-in
+try {
+  const quote = await getClient().actions.getQuote({
+    chainId: 8453, // Base
+    toChainId: ROBINHOOD_CHAIN_ID,
+    currency: "0x0000000000000000000000000000000000000000", // ETH
+    toCurrency: TOKEN_ADDRESS,
+    amount: "10000000000000000", // 0.01 ETH
+    tradeType: "EXACT_INPUT",
+    user: "WALLET_ADDRESS",
+    recipient: "WALLET_ADDRESS",
+  });
+  console.log(quote.details?.currencyOut);
+} catch (error) {
+  if (error instanceof APIError && error.rawError?.errorCode === "RWA_ACCESS_REQUIRED") {
+    // Tokenized stocks are not enabled for this App in the Relay Dashboard
+  }
+  throw error;
+}
+```
+
+```typescript API expandable
+const ROBINHOOD_CHAIN_ID = 4663;
+const TOKEN_ADDRESS = "0x322f0929c4625ed5bad873c95208d54e1c003b2d"; // Tesla (Robinhood Tokenized Stock)
+
+// 1. Look up the token to check whether it is a tokenized asset
+const currencies = await fetch("https://api.relay.link/currencies/v2", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    chainIds: [ROBINHOOD_CHAIN_ID],
+    address: TOKEN_ADDRESS,
+    limit: 1,
+  }),
+}).then((res) => res.json());
+
+const rwa = currencies[0]?.metadata?.rwa;
+if (rwa) {
+  // Apply your regional controls before you request a quote
+  console.log(`Tokenized ${rwa.assetType ?? "asset"} issued by ${rwa.issuer ?? "unknown issuer"}`);
+}
+
+// 2. Request a quote
+const response = await fetch("https://api.relay.link/quote/v3", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "x-api-key": "YOUR_API_KEY",
+  },
+  body: JSON.stringify({
+    user: "WALLET_ADDRESS",
+    originChainId: 8453, // Base
+    originCurrency: "0x0000000000000000000000000000000000000000", // ETH
+    destinationChainId: ROBINHOOD_CHAIN_ID,
+    destinationCurrency: TOKEN_ADDRESS,
+    amount: "10000000000000000", // 0.01 ETH
+    tradeType: "EXACT_INPUT",
+  }),
+});
+const quote = await response.json();
+
+// 3. Handle a missing opt-in
+if (!response.ok) {
+  if (quote.errorCode === "RWA_ACCESS_REQUIRED") {
+    // Tokenized stocks are not enabled for this App in the Relay Dashboard
+  }
+  throw new Error(quote.message);
+}
+
+console.log(quote.details.currencyOut.currency.metadata.rwa);
+```
+</CodeGroup>
+
+### When tokenized-asset routes are not enabled
+
+When an App without access quotes a tokenized-asset route, `POST /quote/v3` returns `400` with `errorCode: "RWA_ACCESS_REQUIRED"` and `message: "Tokenized stocks are not enabled for this app."`. The check applies whether the tokenized asset is the token you buy or the token you sell. Match on `errorCode`, not `message`. To fix it, turn on **Tokenized stocks** for your App. See [`RWA_ACCESS_REQUIRED`](/references/api/api_core_concepts/handling-errors#expected-errors) in Handling Quote Errors.
+
+### Regional restrictions for RWAs and the Swap Widget
+
+You are responsible for geofencing your users and following each asset issuer's rules, including eligibility and transfer restrictions. This applies to every tokenized stock or real-world asset your product offers. Relay does not geofence your users on your behalf.
+
+If you use the RelayKit [Swap Widget](/references/relay-kit/ui/swap-widget) with `@relayprotocol/relay-kit-ui` 13.3.0 or later, you can display a region-restricted state for any token a user cannot trade. Return a `REGION_RESTRICTED` error from your backend's quote proxy. You can also pass the **`getTokenRegionRestriction`** prop to flag a token as soon as the user selects it. The widget only renders the blocked state, so your backend still enforces who can trade.
+
+---
+
+## Caveats
+
+* Relay does not geofence your users on your behalf. Your App's **Tokenized stocks** setting controls whether its API keys can quote and fill tokenized-asset routes. You control which of your users can access them.
+* Restrictions on [relay.link](https://relay.link) apply only to relay.link and do not change what your App can quote. Access on relay.link is separate, so your App needs **Tokenized stocks** turned on to quote the same tokens.
+* `metadata.rwa` is a classification label that can take up to a day to update. Use it to flag real-world assets in your UI. Use the quote response to confirm whether your App can route a token.
+* We recommend protecting your API key on the backend by not exposing it to the client.

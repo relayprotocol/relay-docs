@@ -55,7 +55,8 @@
               "features/fast-fill",
               "features/gasless-swaps",
               "features/price-stabilization",
-              "features/routing-integration-models"
+              "features/routing-integration-models",
+            "features/tokenized-stocks"
             ]
           },
           {
@@ -136,7 +137,8 @@
                   "references/api/api_guides/migrating-to-quote-v3",
                   "references/api/api_guides/migrating-to-requests-v3",
                   "references/api/api_guides/migrating-to-currencies-v2",
-                  "references/api/api_guides/migrating-to-token-price-v2"
+                  "references/api/api_guides/migrating-to-token-price-v2",
+                  "references/api/api_guides/migrating-to-claim-app-fees-v2"
                 ]
               },
               {
@@ -171,7 +173,7 @@
               "references/api/update-deposit-address",
               "references/api/get-app-fee-balances",
               "references/api/get-balance-events",
-              "references/api/claim-app-fees",
+              "references/api/claim-app-fees-v2",
               "references/api/get-usage",
               "references/api/advanced",
               "references/api/fast-fill",
@@ -197,7 +199,8 @@
                   "references/api/get-token-price",
                   "references/api/get-quote-v2",
                   "references/api/get-quote",
-                  "references/api/execute-permits"
+                  "references/api/execute-permits",
+                  "references/api/claim-app-fees"
                 ]
               }
             ]
@@ -395,6 +398,14 @@
       "destination": "/references/api/get-requests"
     },
     {
+      "source": "/references/api/get-requests-v3",
+      "destination": "/references/api/get-requests"
+    },
+    {
+      "source": "/references/api/get-intent-status-v3",
+      "destination": "/references/api/get-intents-status-v3"
+    },
+    {
       "source": "/references/protocol/guides/for-solvers",
       "destination": "/references/protocol/how-it-works"
     },
@@ -449,6 +460,10 @@
     {
       "source": "/guides/bridging",
       "destination": "/references/api/api_guides/bridging-integration-guide"
+    },
+    {
+      "source": "/guides/calling",
+      "destination": "/references/api/api_guides/calling-integration-guide"
     },
     {
       "source": "/resources/contract-addresses",
@@ -544,6 +559,14 @@
     },
     {
       "source": "/resources/bounties",
+      "destination": "/security/bounties"
+    },
+    {
+      "source": "/security/bug-bounty",
+      "destination": "/security/bounties"
+    },
+    {
+      "source": "/resources/bug-bounty",
       "destination": "/security/bounties"
     },
     {

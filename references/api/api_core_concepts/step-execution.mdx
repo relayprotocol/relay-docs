@@ -245,7 +245,7 @@ Each step has an `id` that identifies the type of action required. Ids can repea
 
 | Step ID                       | Description                                | When Used                                                                                                                                                                                                      |
 | ----------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`authorize`](#authorize)     | Sign an authorization or permit            | Used for: (1) [cross-chain permits](#cross-chain-permit) with Permit2 or EIP-3009, (2) [same-chain ERC-20 → native permits](#same-chain-permit) with Permit2, (3) [Hyperliquid](/references/api/api_guides/hyperliquid-support) v2 deposits, a nonce-mapping signature, (4) claiming [app fees](/features/app-fees), an EIP-191 signature to verify wallet ownership. Same-chain ERC-20 → ERC-20 swaps return `approve` → `swap` transactions instead; see [Gasless Swaps](/features/gasless-swaps#permit-based-gasless). |
+| [`authorize`](#authorize)     | Sign an authorization or permit            | Used for: (1) [cross-chain permits](#cross-chain-permit) with Permit2 or EIP-3009, (2) [same-chain ERC-20 → native permits](#same-chain-permit) with Permit2, (3) [Hyperliquid](/references/api/api_guides/hyperliquid-support) v2 deposits, a nonce-mapping signature, (4) claiming [app fees](/features/app-fees), an EIP-712 typed data signature binding the payout terms (EIP-191 over the claim id on the deprecated v1 endpoint). Same-chain ERC-20 → ERC-20 swaps return `approve` → `swap` transactions instead; see [Gasless Swaps](/features/gasless-swaps#permit-based-gasless). |
 
 ### Common Step Flows
 
@@ -350,10 +350,10 @@ For Zero / Atlas origin deposits (chain ID `33003`, `vmType: "atlasvm"`), the `d
 When executing directly from the API, read `ownerKeyNonce` from `atlas.getKeys` at `/account/rpc`, sign the EIP-712 `AtlasTransaction` typed data with nonce `ownerKeyNonce + 1` at the wallet's active EVM chain ID, normalize high-`s` signatures, encode the binary envelope (scaling `amount` to 12 decimals), submit via `atlas.sendRawTransaction`, and poll `atlas.getTransactionReceipt` until `status` is `"committed"`.
 
 <Warning>
-Atlas enforces gapless nonces. If submission fails with a network error or unknown-outcome RPC code (`-10010` or `-32603`), poll `atlas.getTransactionReceipt` for the computed `txId` instead of signing a new transfer with a fresh nonce.
+Atlas enforces gapless nonces. If submission fails with a network error or unknown-outcome RPC code (`-10010` or `-32603`), poll `atlas.getTransactionReceipt` for the computed `txId` instead of signing a new transfer with a fresh nonce. If Atlas returns rate-limit error `-20001`, resend the exact same signed bytes rather than re-signing.
 </Warning>
 
-If you use the Relay SDK, [`@relayprotocol/relay-atlas-wallet-adapter`](/references/relay-kit/sdk/adapters) handles nonce lookup, EIP-712 signing, binary encoding, submission, and receipt polling automatically. See the [Zero / Atlas Support guide](/references/api/api_guides/atlas-support) for field details and account requirements.
+If you use the Relay SDK, [`@relayprotocol/relay-atlas-wallet-adapter`](/references/relay-kit/sdk/adapters) (`>=0.2.0`) handles balance reads, nonce lookup, EIP-712 signing, binary encoding, rate-limit resends, receipt polling, and pending-account activation automatically. See the [Zero / Atlas Support guide](/references/api/api_guides/atlas-support) for field details and account requirements.
 
 ### approve
 
@@ -411,15 +411,14 @@ Send funds to a recipient on the same chain.
 
 ### authorize
 
-Sign authorization for specific operations. This step is used in two scenarios:
+Sign authorization for specific operations. This step is used in these scenarios:
 
 1. **Permits**: Signs a Permit2 or EIP-3009 authorization for a gasless deposit or same-chain swap. See the examples below.
 2. **Hyperliquid Deposits**: Signs a nonce-mapping signature for v2 Hyperliquid deposits.
-3. **Claiming App Fees**: Signs an EIP-191 message to verify wallet ownership before claiming accrued app fees.
+3. **Claiming App Fees (v2)**: Signs EIP-712 typed data (`primaryType: "AppFeeClaim"`) binding the claim's wallet, recipient, chain, currency, amount, single-use nonce, and expiry. Returned by [`POST /app-fees/{wallet}/claim/v2`](/references/api/claim-app-fees-v2) and posted to [`/execute/permits/v2`](/references/api/execute-permits-v2).
+4. **Claiming App Fees (v1, deprecated)**: Signs an EIP-191 message over the claim id. Returned by the deprecated [`POST /app-fees/{wallet}/claim`](/references/api/claim-app-fees) endpoint.
 
-The [app fee claim API](/references/api/claim-app-fees) returns its signature in a step's `items` array and posts it to [`/execute/permits/v2`](/references/api/execute-permits-v2):
-
-```json expandable App Fee Claim Example
+```json expandable App Fee Claim Example (v2)
 {
   "id": "authorize",
   "action": "Sign authorization",
@@ -430,8 +429,29 @@ The [app fee claim API](/references/api/claim-app-fees) returns its signature in
       "status": "incomplete",
       "data": {
         "sign": {
-          "signatureKind": "eip191",
-          "message": "0xa344c6123e3da9fc3f9c81edeab0b2eb39f2ea80ba54a6e0ad00123dc180619c"
+          "signatureKind": "eip712",
+          "domain": { "name": "RelayAppFeeClaim", "version": "1" },
+          "types": {
+            "AppFeeClaim": [
+              { "name": "wallet", "type": "address" },
+              { "name": "recipient", "type": "address" },
+              { "name": "chainId", "type": "uint256" },
+              { "name": "currency", "type": "address" },
+              { "name": "amount", "type": "uint256" },
+              { "name": "nonce", "type": "bytes32" },
+              { "name": "expiry", "type": "uint256" }
+            ]
+          },
+          "primaryType": "AppFeeClaim",
+          "value": {
+            "wallet": "0x03508bb71268bba25ecacc8f620e01866650532c",
+            "recipient": "0x03508bb71268bba25ecacc8f620e01866650532c",
+            "chainId": 8453,
+            "currency": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+            "amount": "25000000",
+            "nonce": "0xa344c6123e3da9fc3f9c81edeab0b2eb39f2ea80ba54a6e0ad00123dc180619c",
+            "expiry": 1796930000
+          }
         },
         "post": {
           "endpoint": "/execute/permits/v2",

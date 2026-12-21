@@ -11,16 +11,33 @@ Fast Fill is a feature that allows you to accelerate the destination fill of a c
 
 Before you can start fast filling requests, you need:
 
-1. **An API key** — Required to authenticate your fast fill requests. Create one in the [Relay Dashboard](https://dashboard.relay.link); see [API keys and Rate Limits](/references/api/api-keys) for details.
-2. **Fast Fill approval for your App** — Fast Fill is gated per App. Your App must be explicitly approved to call `POST /fast-fill`, and the App that originally requested the quote must also be approved. Reach out to Relay to request approval for a new App. Calls from an unapproved App — on either side — are rejected with `403` and `message: "Forbidden: Fast fill is not enabled for this app."` before any app-balance hold is placed.
-3. **A Fee Sponsorship Wallet** — A wallet that funds your app balance. Link one from the [App Balance page](https://dashboard.relay.link/balance) in the Relay Dashboard by signing a message to prove ownership — no gas required. All API keys belonging to the same app share one Fee Sponsorship Wallet.
-4. **Sufficient App Balance** — Your app balance must have enough funds to cover fast fills and fee sponsorship. When a fast fill is triggered, a hold is placed against your app balance for the fill amount. This hold is released once the user's deposit lands onchain. While holds are active, they reduce the balance available for new fast fills and claims, but do not block [fee sponsorship](/features/fee-sponsorship) deductions.
+1. **An App and API key** — Required to authenticate your fast fill requests. Create an App and API key in the [Relay Dashboard](https://dashboard.relay.link/apps); see [Apps, API keys, and Rate Limits](/references/api/api-keys) for details.
+2. **Fast Fill enabled for your App** — Fast Fill is off by default and enabled per App in the [Relay Dashboard](https://dashboard.relay.link/apps). Both the App calling `POST /fast-fill` and the App that originally requested the quote must have Fast Fill enabled, or the request is rejected with `403` and `message: "Forbidden: Fast fill is not enabled for this app."` before any app-balance hold is placed. See [Enable Fast Fill in the Dashboard](#enable-fast-fill-in-the-dashboard).
+3. **A Fee Sponsorship Wallet** — A wallet that funds your app balance. Link one from the [Balances page](https://dashboard.relay.link/balance) in the Relay Dashboard by signing a message to prove ownership — no gas required. All API keys belonging to the same App share one Fee Sponsorship Wallet.
+4. **Sufficient App Balance** — Your app balance must have enough funds to cover fast fills and fee sponsorship. Triggering a fast fill places a hold on your app balance for the fill amount and releases it once the user's deposit lands onchain. Active holds reduce the balance available for new fast fills and withdrawals, but do not block [fee sponsorship](/features/fee-sponsorship) deductions.
 
 ### One app balance for every route
 
-Fast Fill uses a single app balance, held in USDC on Base, as collateral for all supported routes. You don't need to fund a separate balance on each origin or destination chain: a solver fills the destination with its own capital, and each hold is the USD value of the request's origin input, placed against your one app balance regardless of the chains involved. The balance belongs to your Fee Sponsorship Wallet, and every API key under the same app shares that wallet and its balance. See [Funding Your App Balance](#funding-your-app-balance) to top it up.
+Fast Fill uses a single app balance, held in USDC on Base, as collateral for all supported routes. You don't need to fund a separate balance on each origin or destination chain: a solver fills the destination with its own capital, and each hold is the USD value of the request's origin input, placed against your one app balance regardless of the chains involved. The balance belongs to your Fee Sponsorship Wallet, and every API key under the same App shares that wallet and its balance.
 
-Once you're set up, you can begin fast filling requests.
+See [Funding Your App Balance](#funding-your-app-balance) to top it up from the Relay Dashboard or programmatically. Active holds appear as locked balance on the [Balances page](https://dashboard.relay.link/balance).
+
+---
+
+## Enable Fast Fill in the Dashboard
+
+Fast Fill is self-serve in the [Relay Dashboard](https://dashboard.relay.link). You need the **Admin** role in your Dashboard organization to enable or disable it.
+
+1. Sign in to the [Relay Dashboard](https://dashboard.relay.link) and open **Apps** in the sidebar.
+2. Select the App you want to enable Fast Fill on.
+3. On the **General** tab, scroll to the **Features** section and click **Enable** in the **Fast Fill** row.
+4. Review the risk notice in the **Enable Fast Fill** dialog, check **I understand and accept this risk**, and click **Enable Fast Fill**.
+
+Enabling Fast Fill applies to every API key in that App; other Apps in your organization remain unchanged. If the App does not have a linked Fee Sponsorship Wallet yet, click **Edit** in the **Fee Sponsorship wallet** row (or open **Balances** in the sidebar) to link one and deposit Base USDC before calling `POST /fast-fill`.
+
+### Disable Fast Fill
+
+An organization admin can turn Fast Fill off at any time from the same **Fast Fill** row by clicking **Disable** and confirming in the dialog. The App's API keys can no longer fast fill new requests, and any holds already placed stay in place until their origin deposits land onchain.
 
 ---
 
@@ -219,7 +236,7 @@ You can use the **`maxFillAmountUsd`** parameter to set a maximum USD value for 
 
 * Slippage may lead to a surplus or shortage in your app balance. If you've observed the solver input amount actually received on origin, pass it as **`solverInputCurrencyAmount`** to minimize that gap. For a quote with an origin swap, the value must be a raw base-unit integer within the quote's slippage band — between the quote's `minimumAmount` and `quotedAmount + (quotedAmount − minimumAmount)` inclusive. For a quote without an origin swap the value must equal the quoted amount. Omit the field to use the quoted amount.
 * A quote can only be fast filled by an API key that belongs to the integrator that requested the quote. Other API keys under the same integrator can fast fill each other's quotes; callers from a different integrator receive a `403`.
-* Fast Fill approval is per App. Both the calling App and the App that owns the quote must be approved; if either is not approved the call returns `403` with `message: "Forbidden: Fast fill is not enabled for this app."`. Approval can also be revoked, in which case subsequent calls return the same `403`.
+* Fast Fill is enabled per App in the [Relay Dashboard](https://dashboard.relay.link/apps). Both the calling App and the App that owns the quote must have Fast Fill enabled; if either does not, the call returns `403` with `message: "Forbidden: Fast fill is not enabled for this app."`. If Fast Fill is disabled on either App, subsequent calls return the same `403`.
 * We recommend protecting your API key on the backend by not exposing it to the client.
 * Fast Fill holds, outstanding fast fills that are waiting to be indexed on the destination chain, reduce the balance available for new fast fills and claims, but do not block fee sponsorship.
 * Your App may have a cap on **outstanding** fast-fill exposure — the total USD value of fast fills whose origin deposit has not yet been indexed. When a new fill would push the sponsoring wallet's unrepaid total over this cap, the call is rejected with `400` and `errorCode: "FAST_FILL_OUTSTANDING_LIMIT"` and `message: "Fast fill outstanding limit reached. Wait for pending fast fills to settle before retrying."`. The cap is set by Relay per App; once pending fills settle onchain and their holds release, throughput returns to normal. Apps without a configured cap are unaffected.

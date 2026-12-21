@@ -3,3 +3,7 @@ title: "Get Currencies"
 description: "This api returns currency metadata from a curated list"
 openapi: post /currencies/v2
 ---
+
+<Note>
+Each currency's `metadata` can also include `rwa`, present only when the token is classified as a tokenized real-world asset, with `assetType` (`stock`, `etf`, `pre_ipo`, `commodity`, `treasury`, or `null`) and `issuer` (a name or `null`). See [Stablecoin and tokenized-asset labels](/references/api/api_guides/migrating-to-currencies-v2#stablecoin-and-tokenized-asset-labels).
+</Note>

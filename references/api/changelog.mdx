@@ -3,6 +3,42 @@ title: "API Changelog"
 description: "Record of breaking changes, deprecations, and notable additions to the Relay API"
 ---
 
+## 2026-12-18 — `RWA_ACCESS_REQUIRED` on `POST /quote/v3`
+
+**Added** — `POST /quote/v3`: returns `400` with `RWA_ACCESS_REQUIRED` when the input or output token is a [tokenized real-world asset](/references/api/api_guides/migrating-to-currencies-v2#stablecoin-and-tokenized-asset-labels) and the App is not enabled for tokenized stocks. Apps opt in from the Dashboard. See [Handling Quote Errors](/references/api/api_core_concepts/handling-errors#expected-errors).
+
+## 2026-12-17 — RWA access check covers every tagged currency on `POST /quote/v3`
+
+**Behavior change** — `POST /quote/v3`: the tokenized-asset access check now covers every currency that carries a [`metadata.rwa`](/references/api/api_guides/migrating-to-currencies-v2#stablecoin-and-tokenized-asset-labels) label, whether it is the token bought or sold. Previously it covered a shorter list of tokens. A tagged currency that quoted before can now be rejected for an App without access. To quote these currencies, turn on [tokenized stocks](/features/tokenized-stocks) for your App.
+
+## 2026-12-16 — `baseFees` always returned on `GET /chains`
+
+**Behavior change** — `GET /chains`: each chain and `erc20Currencies[]` entry now always includes the **`baseFees`** object (`{ withdrawal, deposit }`, in bps), which the response could previously omit. The `baseFees` values use the same calculation as before, and the sibling `withdrawalFee` and `depositFee` fields are unchanged. If you treated `baseFees` as optional, you can now rely on it being present.
+
+## 2026-12-15 — `errorData` documented on `POST /quote/v3` `400` errors only
+
+**Fixed** — `POST /quote/v3`: the public OpenAPI schema no longer lists `errorData` on `401`, `403`, `415`, `429`, `500`, and `503` responses. Those statuses never carried `errorData` at runtime; the `400` schema still documents it as `{ revert } | { maxAmountUsd }`. The correction brings the OpenAPI spec in line with the [Handling Quote Errors](/references/api/api_core_concepts/handling-errors#contract-revert-details) page, which already stated that `errorData` only appears on `400` responses. Clients generated from the OpenAPI spec will see `errorData` drop from non-`400` error types on this route; runtime responses are unchanged.
+
+**Fixed** — `POST /execute/permits/v2`: the `5xx` response schema no longer lists `errorData`. That route's `4xx` schema defines its own `errorData` and is unchanged. Runtime responses are unchanged.
+
+## 2026-12-14 — App-fee claim v2 with EIP-712 signing; v1 deprecated
+
+**Added** — [`POST /app-fees/{wallet}/claim/v2`](/references/api/claim-app-fees-v2): a new app-fee claim endpoint whose authorization step returns EIP-712 typed data (`primaryType: "AppFeeClaim"`) binding the claim's **`wallet`**, **`recipient`**, **`chainId`**, **`currency`**, **`amount`**, **`nonce`** (the single-use claim id), and **`expiry`**. The request body — `chainId`, `currency`, `recipient`, optional `amount` — is identical to v1. The returned step posts to [`/execute/permits/v2`](/references/api/execute-permits-v2) with `kind: "claim"`, and `/execute/permits/v2` verifies the signature as typed data (EIP-1271 for contract wallets, `ecrecover` fallback for EIP-7702 delegated EOAs). Bad signatures are rejected with `400` and `errorCode: "INVALID_SIGNATURE"`. See [App Fees — withdrawing your off-chain balance](/features/app-fees#withdraw-your-off-chain-balance).
+
+**Deprecated** — `POST /app-fees/{wallet}/claim` is deprecated as of today. It keeps working and its responses carry `Deprecation`, `Sunset`, and `Link` headers pointing to the v2 reference. It is **retired on January 13, 2027**. Migrate to [`POST /app-fees/{wallet}/claim/v2`](/references/api/claim-app-fees-v2) before then — the request body is unchanged; the change is the URL and the signature kind returned in the `authorize` step.
+
+**Behavior change** — `POST /app-fees/{wallet}/claim`, `POST /app-fees/{wallet}/claim/v2`, and `POST /execute/permits/v2` (with `kind: "claim"`): staged claims now carry an expiry (matching the existing 10‑minute TTL) and `/execute/permits/v2` refuses an expired claim. A claim is consumed only after its signature verifies and only once — concurrent submissions of a single signed claim debit the balance exactly once, and a signature that fails verification no longer discards the staged claim, so a valid retry still works. A debit that would leave a negative balance now rolls back inside the debit transaction and returns `400` with `message: "Failed to claim"`; previously the negative debit and its balance event persisted.
+
+## 2026-12-14 — Stablecoin and tokenized-asset labels on `POST /currencies/v2`
+
+**Added** — `POST /currencies/v2`: each currency's `metadata` now carries two classification labels, **`isStablecoin`** and **`rwa`**. `POST /currencies/v1` does not return them.
+
+`isStablecoin` is `true` when Relay classifies the token as a stablecoin (including bridged and yield-bearing stablecoins) and `false` when it classifies the token as not a stablecoin. The response omits it when Relay could not classify the token, so treat a missing value as unknown rather than `false`. `true` does not imply a 1:1 peg.
+
+Relay includes `rwa` when it classifies the token as a tokenized real-world asset and omits it otherwise. The object holds `assetType` (`stock`, `etf`, `pre_ipo`, `commodity`, `treasury`, or `null` when unknown) and `issuer` (the issuer's name, or `null` when unknown).
+
+Relay derives both labels from a daily sync of CoinGecko's stablecoin and tokenized-asset categories and its tokenized-asset issuer list, so a label can take up to a day to change. See [Stablecoin and tokenized-asset labels](/references/api/api_guides/migrating-to-currencies-v2#stablecoin-and-tokenized-asset-labels).
+
 ## 2026-12-08 — `request.failure.updated` event for webhooks and WebSockets
 
 **Added** — Webhooks and WebSockets: a new event, `request.failure.updated`, is now emitted when a persisted failure diagnostic (`failReason`, `refundFailReason`, or `revertReason`) for a request becomes available, changes, or is cleared — including after the request has already entered `failure`. Its envelope and `data` payload match `request.status.updated` exactly; only the top-level `event` name differs.

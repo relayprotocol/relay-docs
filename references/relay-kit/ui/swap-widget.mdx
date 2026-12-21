@@ -10,7 +10,7 @@ sidebarTitle: SwapWidget
 
 | Parameter    | Description                                                                                                                                    | Required |
 |--------------|------------------------------------------------------------------------------------------------------------------------------------------------|----------|
-| **supportedWalletVMs**       | A required array of VMs that the swap widget should support. If a VM is selected that's not listed it will fall back to the (deposit address)[https://support.relay.link/en/articles/10269920-how-do-deposit-addresses-work] ux. When setting this array make sure that the VMs are connectible by your wallet connection provider (dynamic, rainbow, privy, etc). | ✅       |
+| **supportedWalletVMs**       | A required array of VMs that the swap widget should support. If a VM is selected that's not listed it will fall back to the (deposit address)[https://support.relay.link/en/articles/10269920-how-do-deposit-addresses-work] ux. Include `'atlasvm'` (requires `@relayprotocol/relay-kit-ui >= 13.2.0` and `@relayprotocol/relay-atlas-wallet-adapter >= 0.2.0`) to offer Zero / Atlas as an origin; without `'atlasvm'`, Atlas remains destination-only. When setting this array make sure that the VMs are connectible by your wallet connection provider (dynamic, rainbow, privy, etc). | ✅       |
 | **fromToken** | The token to swap from. If provided, `setFromToken` must also be provided. | ❌ |
 | **setFromToken** | A function to update the from token. Required when `fromToken` is provided. | ❌ (✅ if fromToken is provided) |
 | **toToken** | The token to swap to. If provided, `setToToken` must also be provided. | ❌ |
@@ -34,6 +34,7 @@ sidebarTitle: SwapWidget
 | **disablePasteWalletAddressOption** | Disables the ability to paste wallet addresses in the multi-wallet dropdown. | ❌ |
 | **singleChainMode** | When true, restricts swaps to occur only within the same chain. Works in conjunction with lockChainId. | ❌ |
 | **onConnectWallet** | A callback to connect the user's wallet. The widget can be used to fetch quotes for unauthenticated sessions but executing the quote requires an authenticated session. | ✅       |
+| **onOpenAtlasAccount** | Optional async callback `(address: string) => Promise<void>` (`@relayprotocol/relay-kit-ui >= 13.2.0`) called when the user clicks **Open Atlas account** for a pending Zero / Atlas origin wallet. Display the verified Atlas Terms of Use and call `enableAtlasTrading` before resolving; the widget refreshes account state once the promise settles. See the [Zero / Atlas Support guide](/references/api/api_guides/atlas-support#account-states-and-opening-pending-accounts). | ❌ |
 | **onAnalyticEvent** | A callback which sends useful [events](https://github.com/relayprotocol/relay-kit/blob/main/packages/ui/src/constants/events.ts) to pipe into your existing analytics integration. | ❌       |
 | **onSwapValidating** | A callback that returns the quote object along with executable steps while validating the swap | ❌       |
 | **onSwapSuccess** | A callback that returns the quote object along with executable steps when the swap is complete | ❌       |

@@ -99,7 +99,7 @@ When executing `atlasRawTransfer` directly without the SDK adapter, complete the
 4. **Confirm commitment** — Poll `atlas.getTransactionReceipt` (`{ "txId": txId }`) at `/account/rpc` until `result.status === "committed"`, then track the Relay fill through [`GET /intents/status/v3`](/references/api/get-intents-status-v3).
 
 <Warning>
-Atlas enforces gapless nonces. If submission returns a network error, unreadable response, or unknown-outcome JSON-RPC error code (`-10010` or `-32603`), poll `atlas.getTransactionReceipt` for `txId` instead of signing a new transfer with a fresh nonce.
+Atlas enforces gapless nonces. If submission returns a network error, unreadable response, or unknown-outcome JSON-RPC error code (`-10010` or `-32603`), poll `atlas.getTransactionReceipt` for `txId` instead of signing a new transfer with a fresh nonce. If Atlas returns rate-limit error `-20001`, resend the exact same signed bytes rather than re-signing.
 </Warning>
 
 ### Checking Atlas balances
@@ -121,10 +121,10 @@ For an existing account (active or pending), `result` contains entries with `ass
 
 ## Using the Relay SDK
 
-Install the Atlas wallet adapter alongside `@relayprotocol/relay-sdk` (`>=9.2.0`) and `viem` (`>=2.26.0`):
+Install `@relayprotocol/relay-atlas-wallet-adapter@0.2.0` (once released) alongside `@relayprotocol/relay-sdk` (`>=9.2.0`) and `viem` (`>=2.26.0`). For `SwapWidget` origin support and pending-account activation, also install `@relayprotocol/relay-kit-ui@13.2.0` (once released).
 
 ```bash
-yarn add @relayprotocol/relay-atlas-wallet-adapter @relayprotocol/relay-sdk viem
+yarn add @relayprotocol/relay-atlas-wallet-adapter@0.2.0 @relayprotocol/relay-sdk viem
 ```
 
 Wrap your viem `WalletClient` with `adaptAtlasWallet` and pass the adapted wallet to `execute`:
@@ -142,9 +142,11 @@ const walletClient = createWalletClient({
 });
 
 const adaptedWallet = adaptAtlasWallet(walletClient, {
-  expirySeconds: 86_400, // optional, default 24h (capped at 14 days)
-  pollIntervalMs: 1_000, // optional, default 1s
-  timeoutMs: 120_000,    // optional, default 2m
+  expirySeconds: 86_400,      // optional, default 24h (capped at 14 days)
+  pollIntervalMs: 1_000,      // optional, default 1s
+  timeoutMs: 120_000,         // optional, default 2m
+  rateLimitAttempts: 6,       // optional, default 6 total attempts on -20001
+  rateLimitMaxWaitMs: 30_000, // optional, default 30s max wait per retry
 });
 
 // 2. Request a quote out of Zero / Atlas (chain ID 33003, USDT asset "1")
@@ -166,19 +168,75 @@ await getClient().actions.execute({
 });
 ```
 
-See [Adapters](/references/relay-kit/sdk/adapters#atlas-adapter-options) for the full `AtlasWalletOptions` table. The adapter also exports `ATLAS_CHAIN_ID` (`33003`), `getAtlasTypedData`, and `encodeAtlasTransfer`.
+Starting in `0.2.0`, `adaptAtlasWallet` implements `getBalance` via `atlas.getBalances` using the Atlas chain's `httpRpcUrl` and currency decimals from your Relay SDK client configuration. It returns the asset's `available` balance (not `held`) and returns `0n` for an unknown account or an unlisted asset, so integrators do not need to supply their own balance function.
+
+### Rate-limit retries
+
+Atlas limits how often an account can act, and opening a new account spends part of that budget, so a transfer sent right after activation can receive JSON-RPC error `-20001`. When that happens during transfer submission, `adaptAtlasWallet` resends the exact same signed bytes (identical nonce and `txId`), so the transfer cannot execute twice.
+
+The adapter waits `error.data.retryAfterMs` when Atlas supplies it, or uses exponential backoff (`1s`, `2s`, `4s`, `8s`, ...), capped at **`rateLimitMaxWaitMs`** (`30000` ms by default) across up to **`rateLimitAttempts`** total attempts (`6` by default). Once attempts are exhausted, it throws `AtlasRateLimitError`, which `SwapWidget` (`>=13.2.0`) displays directly instead of a generic swap error.
+
+See [Adapters](/references/relay-kit/sdk/adapters#atlas-adapter-options) for the full `AtlasWalletOptions` table.
+
+### Account states and opening pending accounts
+
+Query account status with `getAtlasAccount(apiUrl, address)` (backed by `atlas.getAccountState`). Atlas accounts have four states:
+
+| State | Meaning |
+| --- | --- |
+| **unknown** | Address has never received funds on Atlas. `getBalance` returns `0n`, and quoting out returns HTTP `400` (`"Atlas sender account does not exist"`). |
+| **pending** | Address received funds on Atlas, but has not accepted the Atlas Terms of Use yet. It holds funds, reports a balance, and quotes, but cannot send until Enable Trading is signed once. |
+| **active** | Account has accepted the Atlas Terms of Use and can send and receive transfers. |
+| **exitOnly** | Account is restricted to exit-only operations on Atlas. |
+
+`@relayprotocol/relay-atlas-wallet-adapter@0.2.0` exports fail-closed helpers to load, verify, and accept the Atlas Terms of Use for a pending account:
+
+1. **Fetch and verify the terms** — Call `getAtlasTerms(apiUrl)` and `getAtlasTermsDocument(terms)`. Both helpers enforce an exact `https://docs.atlas.layerzero.network` URL check (via `isAtlasTermsUrl`, blocking non-HTTPS schemes, ports, credentials, other hosts, and off-site redirects), fetch with `credentials: 'omit'`, throw on non-OK HTTP responses, and verify `keccak256` of the raw text against `terms.contentHash`. Any failure throws so your UI fails closed without showing terms or allowing acceptance.
+2. **Render the terms safely** — Render the returned Markdown with raw HTML disabled and sanitize the HTML with links (`<a>`) and images (`<img>`) stripped (leaving link text as plain text). If you show a separate "Open in a new tab" link, gate it with `isAtlasTermsUrl(terms.documentUrl)`.
+3. **Sign Enable Trading** — After the user accepts, call `enableAtlasTrading(walletClient, apiUrl, terms)`. It prompts the wallet for one gasless EIP-712 signature on its active EVM chain that accepts the live terms version and binds a throwaway reduce-only key (which cannot move funds), then submits via `atlas.sendWalletReadyRequest`.
+
+```typescript expandable
+import {
+  enableAtlasTrading,
+  getAtlasTerms,
+  getAtlasTermsDocument,
+  isAtlasTermsUrl,
+} from "@relayprotocol/relay-atlas-wallet-adapter";
+
+const ATLAS_API_URL = "https://api.atlas.layerzero.network";
+
+// 1. Load and hash-verify the live terms (throws on bad host, redirect, HTTP error, or hash mismatch)
+const terms = await getAtlasTerms(ATLAS_API_URL);
+const markdown = await getAtlasTermsDocument(terms);
+
+// 2. Render `markdown` as sanitized HTML with <a> and <img> tags stripped,
+//    and gate any external link on `isAtlasTermsUrl(terms.documentUrl)`.
+//    Keep the Accept button disabled if loading or verification fails.
+
+// 3. Once the user accepts, prompt for one gasless EIP-712 signature (safe to repeat)
+await enableAtlasTrading(walletClient, ATLAS_API_URL, terms);
+```
+
+### Enabling Atlas origin in SwapWidget
+
+With `@relayprotocol/relay-kit-ui@13.2.0` and `@relayprotocol/relay-atlas-wallet-adapter@0.2.0`, follow these steps to offer Zero / Atlas as an origin in [`SwapWidget`](/references/relay-kit/ui/swap-widget):
+
+1. **Opt in to `atlasvm`** — Add `'atlasvm'` to **`supportedWalletVMs`**. Without `'atlasvm'`, `SwapWidget` keeps Atlas destination-only.
+2. **Pass the Atlas-adapted wallet** — When the selected origin chain has `vmType === 'atlasvm'`, pass `adaptAtlasWallet(walletClient)` as the widget's **`wallet`** prop. You do not need a custom `getBalance` wrapper.
+3. **Wire `onOpenAtlasAccount`** — Pass an async **`onOpenAtlasAccount`** callback `(address) => Promise<void>`. `SwapWidget` checks account state via `useAtlasWalletState`, replaces the swap button with **Open Atlas account** when the wallet is `pending`, calls **`onOpenAtlasAccount`**, and refreshes account state once the promise settles.
+4. **Filter linked wallets** — In multi-wallet setups, map `atlasvm` to EVM wallets when linking a new wallet.
 
 ### Adapter caveats
 
 - **Main-account owner key only** — The connected wallet address must match `fromAccountAddress`; subaccounts and bound instruction keys are not supported.
 - **No chain switch required** — `switchChain` is a no-op because Atlas accepts EIP-712 signatures made at any EVM chain ID.
 - **Mainnet chain ID** — `getChainId()` always returns `33003`.
-- **Unsupported methods** — `handleSignMessageStep` throws (`Message signing not implemented for Atlas`), and `getBalance` is not implemented on the adapter. If you use `SwapWidget`, attach a `getBalance` implementation backed by `atlas.getBalances` and include `'atlasvm'` in `supportedWalletVMs` once your `@relayprotocol/relay-kit-ui` version enables Atlas origin opt-in.
+- **Unsupported methods** — `handleSignMessageStep` throws (`Message signing not implemented for Atlas`).
 
 ## Using Zero / Atlas on relay.link
 
 On the [Relay App](https://relay.link/bridge/atlas), Zero / Atlas works with any standard EVM wallet and requires no separate Atlas wallet connector.
 
 - **Bridging into Zero / Atlas** — Select **Zero / Atlas** (`USDT`) as the destination chain, then pick your connected EVM wallet or paste any 20-byte EVM address as the recipient. Funds can arrive at any valid EVM address.
-- **Bridging out of Zero / Atlas** — Origin support on `relay.link` is rolling out alongside the Atlas wallet adapter integration. Once enabled, connect your EVM wallet (no network switch required) and sign the EIP-712 transfer prompt; your address must have an active Atlas account with trading enabled (a pending account created by receiving funds cannot send yet) and deposit addresses are not supported.
+- **Bridging out of Zero / Atlas** — Origin support on `relay.link` is rolling out alongside the `0.2.0` adapter and `13.2.0` UI kit release. Once enabled, connect your EVM wallet (no network switch or gas required), click **Open Atlas account** if your funded account is still pending to accept the verified Atlas Terms of Use with one gasless signature, and sign the EIP-712 transfer prompt. Deposit addresses are not supported on Atlas origin.
 - **Tracking transfers** — Check transfer status and links to both chains on [relay.link/transactions](https://relay.link/transactions) and the [Atlas Explorer](https://explorer.atlas.layerzero.network).
