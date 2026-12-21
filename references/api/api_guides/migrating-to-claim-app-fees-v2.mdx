@@ -1,0 +1,547 @@
+---
+title: "Migrate app fee claims from v1 to v2"
+sidebarTitle: "Migrating to Claim App Fees v2"
+description: "Upgrade from POST /app-fees/{wallet}/claim to POST /app-fees/{wallet}/claim/v2 with EIP-712 typed-data signing before January 13, 2027."
+---
+
+[`POST /app-fees/{wallet}/claim/v2`](/references/api/claim-app-fees-v2) replaces `POST /app-fees/{wallet}/claim`. It accepts the same request body, and its `authorize` step uses EIP-712 `AppFeeClaim` typed data carrying the full payout terms instead of an EIP-191 signature over the claim ID. Migrate before **January 13, 2027 at 00:00 UTC**, when v1 is retired.
+
+The `v2` endpoint suffix is a platform API version. It does not mean a request uses a particular version of [Relay Protocol](/references/protocol/overview).
+
+## Sunset timeline
+
+`POST /app-fees/{wallet}/claim` is **deprecated as of December 14, 2026** and retires on **January 13, 2027 at 00:00 UTC**.
+
+| Date | What changes |
+| --- | --- |
+| **Dec 14, 2026** | v1 is deprecated. v1 keeps working and returns `Deprecation`, `Sunset`, and `Link` headers plus a top-level `deprecation` object in `200` responses. |
+| **Jan 13, 2027 (00:00 UTC)** | v1 is retired. `POST /app-fees/{wallet}/claim` returns `404`, and claims staged through v1 can no longer be executed. |
+
+Unlike some other Relay API deprecations, v1 has no staged rate-limit reductions before retirement. Both v1 and v2 use the standard 200 requests/minute default limit until the cutoff.
+
+## What breaks on January 13, 2027
+
+- **Staging requests return `404`:** Calling `POST /app-fees/{wallet}/claim` returns HTTP `404` and stages nothing. Scheduled jobs and older SDK versions fail on their first run after 00:00 UTC.
+- **Pending v1 claims fail with `400`:** Submitting a claim staged through v1 before the cutoff to `POST /execute/permits/v2` (or `POST /execute/permits`) returns `400` with a retirement message. The balance is not debited.
+- **URL-only updates fail immediately with `400`:** Pointing an integration at `/claim/v2` while still signing the bare claim ID (`requestId`) with EIP-191 returns `400` with `errorCode: "INVALID_SIGNATURE"` on `/execute/permits/v2`.
+- **Hardcoded `/execute/permits` calls:** Jobs that post signatures to legacy `POST /execute/permits` instead of reading `step.items[0].data.post.endpoint` should switch to [`POST /execute/permits/v2`](/references/api/execute-permits-v2), because `/execute/permits` has its own [retirement timeline](/references/api/api_guides/migrating-to-quote-v3#sunset-timeline).
+- **Strict response parsers on v1:** During the deprecation window, v1 `200` responses include a top-level `deprecation` object next to `steps`. Parsers that reject unknown fields must tolerate it until they move to v2.
+
+<Info>
+  **Your accrued app fee balance is unaffected.** Any balance left unclaimed on January 13, 2027 remains available to claim through `POST /app-fees/{wallet}/claim/v2` or the [Relay App](https://relay.link/claim-app-fees).
+</Info>
+
+## Detecting deprecation programmatically
+
+Every response from `POST /app-fees/{wallet}/claim` includes standard deprecation headers so clients and logs can detect remaining v1 traffic:
+
+```http
+Deprecation: @1797206400
+Sunset: Wed, 13 Jan 2027 00:00:00 GMT
+Link: <https://docs.relay.link/references/api/claim-app-fees-v2>; rel="deprecation"; type="text/html"
+Link: <https://docs.relay.link/references/api/claim-app-fees-v2>; rel="sunset"; type="text/html"
+```
+
+Relay attaches these headers to all v1 responses (`2xx`, `4xx`, and `5xx`) and lists them in `Access-Control-Expose-Headers`, so browser clients can read them cross-origin.
+
+Successful (`200`) v1 responses also include a top-level `deprecation` object alongside `steps`:
+
+```json
+"deprecation": {
+  "message": "POST /app-fees/{wallet}/claim is deprecated. Migrate to POST /app-fees/{wallet}/claim/v2, which asks the wallet to sign the claim's recipient, amount, chain, currency and expiry as EIP-712 typed data. Relay retires POST /app-fees/{wallet}/claim on January 13, 2027.",
+  "deprecatedAt": "2026-12-14T00:00:00Z",
+  "sunsetAt": "2027-01-13T00:00:00Z",
+  "migrationGuide": "https://docs.relay.link/references/api/claim-app-fees-v2"
+}
+```
+
+Responses from `POST /app-fees/{wallet}/claim/v2` never include these headers or the `deprecation` field.
+
+## What changed
+
+### Request
+
+The request body and optional `x-api-key` header are unchanged between v1 and v2. One validation rule is stricter: the **`wallet`** path parameter on v2 must match `^0x[0-9a-fA-F]{40}$`, or Relay rejects the request with `400`.
+
+| Property | Description | Required |
+| --- | --- | --- |
+| **chainId** | Chain ID of the currency to claim (EVM chains only). | ✅ |
+| **currency** | Token address from [`GET /app-fees/{address}/balances`](/references/api/get-app-fee-balances). | ✅ |
+| **recipient** | Payout recipient address. Required by the raw API; the Relay SDK defaults it to **`wallet`** when omitted. | ✅ |
+| **amount** | Amount in smallest base units (decimal string matching `^[0-9]+$`). Defaults to the full balance when omitted. | ❌ |
+
+### Authorize step response
+
+In v1, `steps[0].items[0].data.sign` returns an `eip191` signature step over the 32-byte claim ID. In v2, it returns `eip712` typed data containing every payout parameter.
+
+<Tabs>
+  <Tab title="v1">
+    ```json
+    {
+      "sign": {
+        "signatureKind": "eip191",
+        "message": "0xa344c6123e3da9fc3f9c81edeab0b2eb39f2ea80ba54a6e0ad00123dc180619c"
+      },
+      "post": {
+        "endpoint": "/execute/permits/v2",
+        "method": "POST",
+        "body": {
+          "kind": "claim",
+          "requestId": "0xa344c6123e3da9fc3f9c81edeab0b2eb39f2ea80ba54a6e0ad00123dc180619c"
+        }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="v2">
+    ```json
+    {
+      "sign": {
+        "signatureKind": "eip712",
+        "domain": { "name": "RelayAppFeeClaim", "version": "1" },
+        "types": {
+          "AppFeeClaim": [
+            { "name": "wallet", "type": "address" },
+            { "name": "recipient", "type": "address" },
+            { "name": "chainId", "type": "uint256" },
+            { "name": "currency", "type": "address" },
+            { "name": "amount", "type": "uint256" },
+            { "name": "nonce", "type": "bytes32" },
+            { "name": "expiry", "type": "uint256" }
+          ]
+        },
+        "primaryType": "AppFeeClaim",
+        "value": {
+          "wallet": "0x03508bb71268bba25ecacc8f620e01866650532c",
+          "recipient": "0x03508bb71268bba25ecacc8f620e01866650532c",
+          "chainId": 8453,
+          "currency": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "amount": "116235557",
+          "nonce": "0xa344c6123e3da9fc3f9c81edeab0b2eb39f2ea80ba54a6e0ad00123dc180619c",
+          "expiry": 1797250000
+        }
+      },
+      "post": {
+        "endpoint": "/execute/permits/v2",
+        "method": "POST",
+        "body": {
+          "kind": "claim",
+          "requestId": "0xa344c6123e3da9fc3f9c81edeab0b2eb39f2ea80ba54a6e0ad00123dc180619c"
+        }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="Difference">
+    ```jsonc
+    {
+      "sign": {
+        "signatureKind": "eip191",                                                   // [!code --]
+        "message": "0xa344c6123e3da9fc3f9c81edeab0b2eb39f2ea80ba54a6e0ad00123dc180619c" // [!code --]
+        "signatureKind": "eip712",                                                   // [!code ++]
+        "domain": { "name": "RelayAppFeeClaim", "version": "1" },                    // [!code ++]
+        "types": { "AppFeeClaim": [ /* 7 fields */ ] },                              // [!code ++]
+        "primaryType": "AppFeeClaim",                                                // [!code ++]
+        "value": {                                                                   // [!code ++]
+          "wallet": "0x03508bb71268bba25ecacc8f620e01866650532c",                    // [!code ++]
+          "recipient": "0x03508bb71268bba25ecacc8f620e01866650532c",                 // [!code ++]
+          "chainId": 8453,                                                           // [!code ++]
+          "currency": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",                  // [!code ++]
+          "amount": "116235557",                                                     // [!code ++]
+          "nonce": "0xa344c6123e3da9fc3f9c81edeab0b2eb39f2ea80ba54a6e0ad00123dc180619c", // [!code ++]
+          "expiry": 1797250000                                                       // [!code ++]
+        }                                                                            // [!code ++]
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### EIP-712 typed data specification
+
+The domain contains only `name` and `version`:
+
+```json
+{ "name": "RelayAppFeeClaim", "version": "1" }
+```
+
+<Warning>
+  **Do not add `chainId` or `verifyingContract` to `EIP712Domain`.** Relay omits both fields from the domain intentionally so wallets connected to any chain can sign without switching networks. Adding extra fields changes the domain separator and fails with `400 INVALID_SIGNATURE`.
+</Warning>
+
+The `AppFeeClaim` primary type binds seven fields:
+
+| Field | Solidity type | Meaning |
+| --- | --- | --- |
+| **wallet** | `address` | Balance-owning EVM address (must sign the claim). |
+| **recipient** | `address` | Payout destination address. |
+| **chainId** | `uint256` | Chain ID of the claimed currency. |
+| **currency** | `address` | Token address being claimed. |
+| **amount** | `uint256` | Claim amount in smallest base units (decimal string in JSON). |
+| **nonce** | `bytes32` | Single-use 32-byte claim ID (matches `post.body.requestId`). |
+| **expiry** | `uint256` | Unix timestamp in seconds when the claim expires (10 minutes from staging). |
+
+### Expiry, single-use, and execution behavior
+
+- **10-minute expiry:** Each staged claim expires 600 seconds after staging. Submitting after **`expiry`** returns `400` (`"Claim request inexistent or expired"`).
+- **Verify-then-consume:** Relay verifies the signature before consuming the claim. A bad signature returns `400` without burning the claim, so you can retry with a valid signature before **`expiry`**.
+- **Single-use and balance protection:** Each claim can execute only once. Replays and concurrent submissions return `400`, and any debit that would leave a negative balance rolls back and returns `400`.
+
+## Before and after examples
+
+### Relay SDK
+
+If you call [`claimAppFees`](/references/relay-kit/sdk/actions/claimAppFees) from `@relayprotocol/relay-sdk`, upgrade to **`9.3.0`** or later. Your call site, parameters, and return value do not change.
+
+<Tabs>
+  <Tab title="Before (v1)">
+    ```typescript
+    // @relayprotocol/relay-sdk < 9.3.0 (calls /app-fees/{wallet}/claim)
+    import { getClient } from "@relayprotocol/relay-sdk";
+
+    const { data } = await getClient().actions.claimAppFees({
+      wallet,
+      chainId: 8453, // Base
+      currency: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", // USDC
+      recipient: "RECIPIENT_ADDRESS", // Optional; defaults to wallet address
+      amount: "10000000", // Optional; defaults to full balance
+    });
+    ```
+  </Tab>
+  <Tab title="After (v2)">
+    ```typescript
+    // @relayprotocol/relay-sdk >= 9.3.0 (calls /app-fees/{wallet}/claim/v2)
+    // No code changes are required at the call site.
+    import { getClient } from "@relayprotocol/relay-sdk";
+
+    const { data } = await getClient().actions.claimAppFees({
+      wallet,
+      chainId: 8453, // Base
+      currency: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", // USDC
+      recipient: "RECIPIENT_ADDRESS", // Optional; defaults to wallet address
+      amount: "10000000", // Optional; defaults to full balance
+    });
+    ```
+  </Tab>
+</Tabs>
+
+Two things to check when upgrading the SDK:
+
+- **API proxies:** If your backend forwards Relay API calls through a path allowlist, add `POST /app-fees/:wallet/claim/v2`.
+- **Wallet prompt:** Users now see a structured EIP-712 `AppFeeClaim` prompt showing the payout details instead of a hex string.
+
+### Raw HTTP with viem
+
+Direct API callers change the staging URL to `/claim/v2` and replace `signMessage` with `signTypedData`. Always post to the URL returned in `step.items[0].data.post.endpoint`.
+
+<Tabs>
+  <Tab title="Before (v1)">
+    ```typescript
+    import { createWalletClient, http } from "viem";
+    import { privateKeyToAccount } from "viem/accounts";
+    import { base } from "viem/chains";
+
+    const account = privateKeyToAccount(process.env.PRIVATE_KEY as `0x${string}`);
+    const walletClient = createWalletClient({ account, chain: base, transport: http() });
+    const headers = { "Content-Type": "application/json", "x-api-key": "YOUR_API_KEY" };
+
+    // 1. Stage the claim on v1
+    const stageRes = await fetch(
+      `https://api.relay.link/app-fees/${account.address}/claim`,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          chainId: 8453,
+          currency: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          recipient: account.address,
+        }),
+      }
+    );
+    const { steps } = await stageRes.json();
+    const { sign, post } = steps[0].items[0].data;
+
+    // 2. Sign the bare 32-byte claim ID with EIP-191
+    const signature = await walletClient.signMessage({
+      account,
+      message: { raw: sign.message },
+    });
+
+    // 3. Submit the signed claim
+    const execRes = await fetch(
+      `https://api.relay.link${post.endpoint}?signature=${signature}`,
+      { method: post.method, headers, body: JSON.stringify(post.body) }
+    );
+    console.log(await execRes.json());
+    ```
+  </Tab>
+  <Tab title="After (v2)">
+    ```typescript
+    import { createWalletClient, http } from "viem";
+    import { privateKeyToAccount } from "viem/accounts";
+    import { base } from "viem/chains";
+
+    const account = privateKeyToAccount(process.env.PRIVATE_KEY as `0x${string}`);
+    const walletClient = createWalletClient({ account, chain: base, transport: http() });
+    const headers = { "Content-Type": "application/json", "x-api-key": "YOUR_API_KEY" };
+
+    // 1. Stage the claim on v2
+    const stageRes = await fetch(
+      `https://api.relay.link/app-fees/${account.address}/claim/v2`,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          chainId: 8453,
+          currency: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          recipient: account.address,
+        }),
+      }
+    );
+    const { steps } = await stageRes.json();
+    const { sign, post } = steps[0].items[0].data;
+
+    // 2. Sign the EIP-712 AppFeeClaim typed data
+    const signature = await walletClient.signTypedData({
+      account,
+      domain: sign.domain,
+      types: sign.types,
+      primaryType: sign.primaryType,
+      message: sign.value,
+    });
+
+    // 3. Submit the signed claim within 10 minutes
+    const execRes = await fetch(
+      `https://api.relay.link${post.endpoint}?signature=${signature}`,
+      { method: post.method, headers, body: JSON.stringify(post.body) }
+    );
+    console.log(await execRes.json());
+    ```
+  </Tab>
+</Tabs>
+
+### Non-JavaScript integrations
+
+Backends without a JavaScript SDK sign the returned `sign` object using their language's EIP-712 library. Pay attention to two common pitfalls: define `EIP712Domain` with only `name` and `version`, and send a `0x`-prefixed 65-byte signature with `v` equal to `27` or `28`.
+
+<Tabs>
+  <Tab title="Go (go-ethereum)">
+    ```go expandable
+    package main
+
+    import (
+    	"bytes"
+    	"encoding/json"
+    	"fmt"
+    	"net/http"
+    	"strings"
+
+    	"github.com/ethereum/go-ethereum/common/hexutil"
+    	"github.com/ethereum/go-ethereum/crypto"
+    	"github.com/ethereum/go-ethereum/signer/core/apitypes"
+    )
+
+    type claimResponse struct {
+    	Steps []struct {
+    		Items []struct {
+    			Data struct {
+    				Sign struct {
+    					Domain      apitypes.TypedDataDomain  `json:"domain"`
+    					Types       apitypes.Types            `json:"types"`
+    					PrimaryType string                    `json:"primaryType"`
+    					Value       apitypes.TypedDataMessage `json:"value"`
+    				} `json:"sign"`
+    				Post struct {
+    					Endpoint string          `json:"endpoint"`
+    					Method   string          `json:"method"`
+    					Body     json.RawMessage `json:"body"`
+    				} `json:"post"`
+    			} `json:"data"`
+    		} `json:"items"`
+    	} `json:"steps"`
+    }
+
+    func claimAppFeesV2(privateKeyHex, apiKey string, chainID int, currency, recipient string) error {
+    	key, err := crypto.HexToECDSA(strings.TrimPrefix(privateKeyHex, "0x"))
+    	if err != nil {
+    		return err
+    	}
+    	wallet := crypto.PubkeyToAddress(key.PublicKey).Hex()
+
+    	// 1. Stage the claim on /claim/v2 (v1 used /app-fees/{wallet}/claim)
+    	body, _ := json.Marshal(map[string]any{
+    		"chainId":   chainID,
+    		"currency":  currency,
+    		"recipient": recipient,
+    	})
+    	req, _ := http.NewRequest("POST", fmt.Sprintf("https://api.relay.link/app-fees/%s/claim/v2", wallet), bytes.NewReader(body))
+    	req.Header.Set("Content-Type", "application/json")
+    	req.Header.Set("x-api-key", apiKey)
+
+    	res, err := http.DefaultClient.Do(req)
+    	if err != nil {
+    		return err
+    	}
+    	defer res.Body.Close()
+    	if res.StatusCode != http.StatusOK {
+    		return fmt.Errorf("claim staging failed with status %d", res.StatusCode)
+    	}
+
+    	var staged claimResponse
+    	if err := json.NewDecoder(res.Body).Decode(&staged); err != nil {
+    		return err
+    	}
+    	item := staged.Steps[0].Items[0].Data
+
+    	// 2. Hash and sign EIP-712 typed data (v1 signed accounts.TextHash(claimIdBytes))
+    	// go-ethereum requires EIP712Domain in Types with only name and version.
+    	item.Sign.Types["EIP712Domain"] = []apitypes.Type{
+    		{Name: "name", Type: "string"},
+    		{Name: "version", Type: "string"},
+    	}
+    	digest, _, err := apitypes.TypedDataAndHash(apitypes.TypedData{
+    		Types:       item.Sign.Types,
+    		PrimaryType: item.Sign.PrimaryType,
+    		Domain:      item.Sign.Domain,
+    		Message:     item.Sign.Value,
+    	})
+    	if err != nil {
+    		return err
+    	}
+    	sig, err := crypto.Sign(digest, key)
+    	if err != nil {
+    		return err
+    	}
+    	sig[64] += 27 // Convert recovery ID from 0/1 to 27/28
+
+    	// 3. Submit the signature to post.endpoint within 10 minutes
+    	execURL := fmt.Sprintf("https://api.relay.link%s?signature=%s", item.Post.Endpoint, hexutil.Encode(sig))
+    	execReq, _ := http.NewRequest(item.Post.Method, execURL, bytes.NewReader(item.Post.Body))
+    	execReq.Header.Set("Content-Type", "application/json")
+    	execReq.Header.Set("x-api-key", apiKey)
+
+    	execRes, err := http.DefaultClient.Do(execReq)
+    	if err != nil {
+    		return err
+    	}
+    	defer execRes.Body.Close()
+    	if execRes.StatusCode != http.StatusOK {
+    		return fmt.Errorf("claim execution failed with status %d", execRes.StatusCode)
+    	}
+    	return nil
+    }
+    ```
+  </Tab>
+  <Tab title="Python (eth_account)">
+    ```python
+    import requests
+    from eth_account import Account
+
+    PRIVATE_KEY = "0x..."
+    API_KEY = "YOUR_API_KEY"
+    account = Account.from_key(PRIVATE_KEY)
+    headers = {"Content-Type": "application/json", "x-api-key": API_KEY}
+
+    # 1. Stage the claim on /claim/v2 (v1 used /app-fees/{wallet}/claim)
+    stage_res = requests.post(
+        f"https://api.relay.link/app-fees/{account.address}/claim/v2",
+        headers=headers,
+        json={
+            "chainId": 8453,
+            "currency": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+            "recipient": account.address,
+        },
+        timeout=30,
+    )
+    stage_res.raise_for_status()
+    item = stage_res.json()["steps"][0]["items"][0]["data"]
+    sign, post = item["sign"], item["post"]
+
+    # 2. Sign the EIP-712 typed data (v1 signed encode_defunct(hexstr=sign["message"]))
+    signed = Account.sign_typed_data(
+        PRIVATE_KEY,
+        sign["domain"],
+        sign["types"],
+        sign["value"],
+    )
+    signature = f"0x{signed.signature.hex()}"
+
+    # 3. Submit the signed claim within 10 minutes
+    exec_res = requests.request(
+        post["method"],
+        f"https://api.relay.link{post['endpoint']}",
+        params={"signature": signature},
+        headers=headers,
+        json=post["body"],
+        timeout=30,
+    )
+    exec_res.raise_for_status()
+    print(exec_res.json())
+    ```
+  </Tab>
+</Tabs>
+
+## Contract wallets (EIP-1271) and EIP-7702
+
+Smart-contract and multisig wallets continue to work on v2 through [EIP-1271](https://eips.ethereum.org/EIPS/eip-1271), with three requirements to verify before migrating.
+
+- **EIP-712 digest only:** Relay calls `isValidSignature(bytes32 digest, bytes signature)` on the balance-owning **`wallet`** contract and expects the magic value `0x1626ba7e`. On v2, `digest` is the EIP-712 typed-data digest of `AppFeeClaim`. Contracts or signing workflows that approve the bare EIP-191 claim ID are rejected with `400 INVALID_SIGNATURE`.
+- **Deployed on the claim's `chainId`:** Relay reads contract bytecode and calls `isValidSignature` on the claimed currency's **`chainId`** (for example Base, `8453`). Undeployed counterfactual smart accounts (ERC-6492) are not supported for app fee claims.
+- **10-minute signing window:** Staged claims expire 10 minutes after calling `/claim/v2`. Multisig owners must collect threshold signatures and post to `/execute/permits/v2` before **`expiry`**, or stage a fresh claim.
+
+**EIP-7702 delegated EOAs** require no special handling. When a **`wallet`** has delegated bytecode on **`chainId`** and `isValidSignature` reverts or does not return `0x1626ba7e`, Relay falls back to standard ECDSA typed-data recovery against **`wallet`**.
+
+## Migration checklist
+
+<Steps>
+  <Step title="Upgrade the SDK or switch the staging URL">
+    If you use `@relayprotocol/relay-sdk`, upgrade to **`9.3.0`** or later. If you call the HTTP API directly, change `POST /app-fees/{wallet}/claim` to `POST /app-fees/{wallet}/claim/v2`.
+  </Step>
+  <Step title="Sign EIP-712 typed data instead of the claim ID">
+    Replace EIP-191 `personal_sign` / `signMessage` with EIP-712 `eth_signTypedData_v4` over `sign.domain`, `sign.types`, `sign.primaryType`, and `sign.value`. Do not add `chainId` or `verifyingContract` to `EIP712Domain`.
+  </Step>
+  <Step title="Follow post.endpoint and the 10-minute expiry">
+    Submit `post.body` to `https://api.relay.link${post.endpoint}?signature=${signature}` (`/execute/permits/v2`) within 10 minutes of staging.
+  </Step>
+  <Step title="Check contract wallets and backend proxies">
+    Confirm EIP-1271 wallets sign the EIP-712 digest and are deployed on **`chainId`**. If your backend proxies Relay requests behind an allowlist, add `POST /app-fees/:wallet/claim/v2`.
+  </Step>
+  <Step title="Run a live test claim">
+    Claim a small balance (at least $0.05 USD) through `/claim/v2` and verify `/execute/permits/v2` returns `200` with `{ "message": "Success" }`.
+  </Step>
+  <Step title="Confirm no v1 traffic remains">
+    Watch your response logs for the `Deprecation` header on `/app-fees/*/claim`. Responses from `/claim/v2` never carry it.
+  </Step>
+</Steps>
+
+## FAQ
+
+<AccordionGroup>
+  <Accordion title="What happens to my unclaimed balance on January 13, 2027?">
+    Nothing is lost. Your accrued app fee balance stays intact and remains available to claim through `POST /app-fees/{wallet}/claim/v2` or the [Relay App](https://relay.link/claim-app-fees).
+  </Accordion>
+
+  <Accordion title="Why does domain omit chainId and verifyingContract?">
+    Omitting `chainId` and `verifyingContract` lets a wallet sign from any connected network without switching chains. The claimed currency's **`chainId`** is still cryptographically bound inside the `AppFeeClaim` message.
+  </Accordion>
+
+  <Accordion title="Why does /execute/permits/v2 return 400 INVALID_SIGNATURE?">
+    Check four common causes: signing `requestId` with EIP-191 instead of signing the EIP-712 `AppFeeClaim` typed data, adding `chainId` or `verifyingContract` to `EIP712Domain`, signing with **`recipient`** instead of the balance-owning **`wallet`**, or omitting the `0x` prefix or `v = 27/28` offset in a non-JavaScript signer. Because Relay verifies before consuming, you can retry with a corrected signature until **`expiry`**.
+  </Accordion>
+
+  <Accordion title="Can I execute a v1 claim staged just before January 13, 2027?">
+    No. Starting January 13, 2027 at 00:00 UTC, Relay rejects execution of any claim staged through v1 with `400`. Request a new claim from `POST /app-fees/{wallet}/claim/v2` and sign its EIP-712 typed data.
+  </Accordion>
+
+  <Accordion title="Does upgrading the Relay SDK require code changes?">
+    No. `claimAppFees` keeps the same arguments and return value. Upgrade `@relayprotocol/relay-sdk` to **`9.3.0`** or later and, if you proxy Relay API requests on your own server, allowlist `POST /app-fees/:wallet/claim/v2`.
+  </Accordion>
+
+  <Accordion title="Does Relay throttle v1 before January 13, 2027?">
+    No. `POST /app-fees/{wallet}/claim` keeps the standard 200 requests/minute default rate limit through the deprecation window and switches directly to `404` on January 13, 2027 at 00:00 UTC.
+  </Accordion>
+
+  <Accordion title="Can a multisig or undeployed smart account claim on v2?">
+    A contract wallet deployed on the claimed currency's **`chainId`** can claim via EIP-1271 if signers produce and submit the signature over the EIP-712 digest within the 10-minute **`expiry`**. Undeployed counterfactual smart accounts (ERC-6492) are not supported.
+  </Accordion>
+</AccordionGroup>

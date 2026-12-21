@@ -3,11 +3,29 @@ title: "API Changelog"
 description: "Record of breaking changes, deprecations, and notable additions to the Relay API"
 ---
 
+## 2026-12-18 — `RWA_ACCESS_REQUIRED` on `POST /quote/v3`
+
+**Added** — `POST /quote/v3`: returns `400` with `RWA_ACCESS_REQUIRED` when the input or output token is a [tokenized real-world asset](/references/api/api_guides/migrating-to-currencies-v2#stablecoin-and-tokenized-asset-labels) and the App is not enabled for tokenized stocks. Apps opt in from the Dashboard. See [Handling Quote Errors](/references/api/api_core_concepts/handling-errors#expected-errors).
+
+## 2026-12-17 — RWA access check covers every tagged currency on `POST /quote/v3`
+
+**Behavior change** — `POST /quote/v3`: the tokenized-asset access check now covers every currency that carries a [`metadata.rwa`](/references/api/api_guides/migrating-to-currencies-v2#stablecoin-and-tokenized-asset-labels) label, whether it is the token bought or sold. Previously it covered a shorter list of tokens. A tagged currency that quoted before can now be rejected for an App without access. To quote these currencies, turn on [tokenized stocks](/features/tokenized-stocks) for your App.
+
+## 2026-12-16 — `baseFees` always returned on `GET /chains`
+
+**Behavior change** — `GET /chains`: each chain and `erc20Currencies[]` entry now always includes the **`baseFees`** object (`{ withdrawal, deposit }`, in bps), which the response could previously omit. The `baseFees` values use the same calculation as before, and the sibling `withdrawalFee` and `depositFee` fields are unchanged. If you treated `baseFees` as optional, you can now rely on it being present.
+
 ## 2026-12-16 — Legacy fields on the withdrawal `409 WITHDRAWAL_IN_PROGRESS` response deprecated
 
 **Deprecated** — `POST /withdrawals/request`: when another withdrawal holds the same (chain, owner, currency) balance, the legacy `code` and top-level `existingJobId` fields on the `409` response are deprecated as of today and will be **removed on January 15, 2027**. Read `errorCode` and `errorData.existingJobId` instead.
 
 The `409` response returns `errorCode: "WITHDRAWAL_IN_PROGRESS"` and the in-flight job's id in `errorData.existingJobId`, matching the standard error shape. Other responses from this endpoint are unchanged; see [Programmatic Withdrawals](/references/protocol/guides/withdrawals#step-5-execute).
+
+## 2026-12-15 — `errorData` documented on `POST /quote/v3` `400` errors only
+
+**Fixed** — `POST /quote/v3`: the public OpenAPI schema no longer lists `errorData` on `401`, `403`, `415`, `429`, `500`, and `503` responses. Those statuses never carried `errorData` at runtime; the `400` schema still documents it as `{ revert } | { maxAmountUsd }`. The correction brings the OpenAPI spec in line with the [Handling Quote Errors](/references/api/api_core_concepts/handling-errors#contract-revert-details) page, which already stated that `errorData` only appears on `400` responses. Clients generated from the OpenAPI spec will see `errorData` drop from non-`400` error types on this route; runtime responses are unchanged.
+
+**Fixed** — `POST /execute/permits/v2`: the `5xx` response schema no longer lists `errorData`. That route's `4xx` schema defines its own `errorData` and is unchanged. Runtime responses are unchanged.
 
 ## 2026-12-14 — App-fee claim v2 with EIP-712 signing; v1 deprecated
 
