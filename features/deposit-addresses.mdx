@@ -784,7 +784,7 @@ The first three return `errorCode: "INVALID_ADDRESS"`, and the last returns `err
 
 Setting **`refundTo`** to the origin chain's native-currency address refunds the wallet that sent funds to the deposit address. Relay supports sender refunds on EVM, Bitcoin, Solana, TON, and Tron origins.
 
-Relay does not refund the sender when it is a known exchange address or is blocked. Instead, Relay holds the funds for your **`recoveryAddress`** to withdraw, which is why the native-currency option requires one.
+Relay does not refund the sender when it is a known exchange address or is blocked. Instead, Relay holds the funds for your **`recoveryAddress`** to withdraw, which is why the native-currency option requires one. Relay does not fill a blocked sender's deposit either: the request fails with `failReason: BLOCKED_WALLET`.
 
 <Info>
 When a refund goes to the original sender, the request's `outTxs` contains **two** refund transactions. Track the first transaction, which returns funds to the sender. The second is an internal protocol-settlement transaction that does not move user funds.
@@ -812,10 +812,12 @@ Relay cannot refund a deposit that is too small to cover the refund's gas. Relay
 
 Recovery covers the funds Relay does not refund automatically: every failed deposit on a `recoveryAddress`-only quote, a refund to a sender that is an exchange or blocked, and any refund Relay cannot send. The funds stay in the Relay Depository, and the order's protocol depositor can [withdraw](/references/protocol/guides/withdrawals) them.
 
-The depositor is **`refundTo`** when it is an explicit address, and **`recoveryAddress`** otherwise. Relay never sends refunds to **`recoveryAddress`**. That wallet withdraws the funds itself.
+The depositor is **`refundTo`** when it is an explicit address, and **`recoveryAddress`** otherwise. Relay does not send automatic refunds to **`recoveryAddress`**. That wallet withdraws the funds itself through the [withdrawal flow](/references/protocol/guides/withdrawals), which also shows how to check credited balances.
 
 <Warning>
-Set `refundTo` and `recoveryAddress` to wallets that can sign a Relay withdrawal on the origin chain. Either address can become the protocol depositor, making withdrawal the only way to recover funds, so an address that can only receive funds (such as an exchange deposit address) is not enough. See [Supported Chains and Signers](/references/protocol/guides/withdrawals#supported-chains-and-signers) for which wallets can withdraw.
+Set `refundTo` and `recoveryAddress` to wallets that can sign a Relay withdrawal on the origin chain. Either address can become the protocol depositor, making withdrawal the only way to recover funds.
+
+An exchange deposit address, a deposit address issued by another protocol, or a custodial address whose custodian cannot sign for you is not enough. A smart contract wallet such as a Safe can withdraw with an ERC-1271 signature. See [Supported Chains and Signers](/references/protocol/guides/withdrawals#supported-chains-and-signers) for which wallets can withdraw.
 </Warning>
 
 ### Recommended Setup
