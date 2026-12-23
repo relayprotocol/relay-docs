@@ -3,6 +3,10 @@ title: "API Changelog"
 description: "Record of breaking changes, deprecations, and notable additions to the Relay API"
 ---
 
+## 2026-12-23 — Masked API keys in `GET /metrics/usage`
+
+**Breaking** — [Get Usage](/references/api/get-usage) returns a masked string in `metrics[].apiKey` for both `x-api-key` and `x-dev-portal-key` requests. The mask shows at most the last four characters, for example `****1234`. Use `apiKeyId` to match rows to credentials and `appId` to group them by App. Multiple keys can share a suffix. The `apiKey` request filter still accepts full keys.
+
 ## 2026-12-18 — `RWA_ACCESS_REQUIRED` on `POST /quote/v3`
 
 **Added** — `POST /quote/v3`: returns `400` with `RWA_ACCESS_REQUIRED` when the input or output token is a [tokenized real-world asset](/references/api/api_guides/migrating-to-currencies-v2#stablecoin-and-tokenized-asset-labels) and the App is not enabled for tokenized stocks. Apps opt in from the Dashboard. See [Handling Quote Errors](/references/api/api_core_concepts/handling-errors#expected-errors).
