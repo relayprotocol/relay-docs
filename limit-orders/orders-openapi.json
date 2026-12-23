@@ -95,7 +95,7 @@
                   "amount": {
                     "type": "string",
                     "pattern": "^[0-9]+$",
-                    "description": "Base units of originCurrency"
+                    "description": "Base units of originCurrency. An order that a transfer funds scales to the amount that arrives, which can differ"
                   },
                   "expiresAt": {
                     "type": "string",
@@ -125,7 +125,10 @@
                     "description": "Lets the order fill in several fills. Available for some currencies only."
                   },
                   "maxPriceImpact": {
-                    "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and the Relay platform checks again."
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000,
+                    "description": "The largest price impact that a fill can have, in basis points. A fill above it doesn't start: the order's status doesn't change, and the Relay platform checks again. When omitted on a `stop` order or the stop side of an `oco` order, Relay sets it from the price at creation: for majors and tokenized assets, the distance from that price to `stopPrice` as a share of that price, plus 10 percentage points (1000 basis points); for any other target, `10000`. That default bounds the fill against the price at creation, not the market price at the fill"
                   },
                   "appFees": {
                     "type": "array",
@@ -232,7 +235,8 @@
                         },
                         "orderHash": {
                           "type": "string",
-                          "description": "EIP-712 hash of the order the user signs"
+                          "description": "EIP-712 hash of the permit the user signs; null on an order that a transfer funds",
+                          "nullable": true
                         },
                         "type": {
                           "type": "string",
@@ -252,7 +256,7 @@
                             "requires_action",
                             "closed"
                           ],
-                          "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from the Relay platform's first attempt to fill the order until it closes. `requires_action` when it can't close until Relay acts. `closed` when it ended."
+                          "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from the Relay platform's first attempt to trigger the order until it closes. `requires_action` when it can't close until Relay or the user acts. `closed` when it ended."
                         },
                         "outcome": {
                           "type": "string",
@@ -262,25 +266,28 @@
                             "expired"
                           ],
                           "nullable": true,
-                          "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `refundedAmount`, `reversedAmount`, and `withdrawnAmount` show the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
+                          "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `returnedAmount` shows the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
                         },
                         "cancellationReason": {
                           "type": "string",
                           "enum": [
                             "requested",
-                            "access_revoked"
+                            "access_revoked",
+                            "blocked_wallet",
+                            "currency_blocked"
                           ],
                           "nullable": true,
-                          "description": "Who cancelled the order: `requested` by its owner, `access_revoked` when its app lost access to limit orders; null unless the outcome is `cancelled`"
+                          "description": "Why the order was cancelled: `requested` by you or the user, `access_revoked` when its app lost access to limit orders, `blocked_wallet` when compliance screening blocked a wallet of the order after creation, or `currency_blocked` when a currency of the order joined Relay's blocked-currency list; null unless the outcome is `cancelled`"
                         },
                         "requiredAction": {
                           "type": "string",
                           "enum": [
                             "compliance_review",
-                            "manual_recovery"
+                            "manual_refund",
+                            "recovery"
                           ],
                           "nullable": true,
-                          "description": "What Relay has to do before the order can close: `compliance_review` of a wallet check that stopped the order, or `manual_recovery` of funds it couldn't send back automatically; null unless the status is `requires_action`"
+                          "description": "What Relay or the user has to do before the order can close: Relay does a `compliance_review` of a wallet check that stopped the order, or a `manual_refund` when a refund or reversal failed and no automated step is left; the user does a `recovery` of swept funds from the Relay Protocol Hub. Null unless the status is `requires_action`"
                         },
                         "user": {
                           "type": "string"
@@ -343,7 +350,10 @@
                           "type": "boolean"
                         },
                         "maxPriceImpact": {
-                          "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and the Relay platform checks again."
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 10000,
+                          "description": "The largest price impact that a fill can have, in basis points. A fill above it doesn't start: the order's status doesn't change, and the Relay platform checks again."
                         },
                         "appFees": {
                           "type": "array",
@@ -712,28 +722,63 @@
                           },
                           "description": "The requests that moved the order's funds"
                         },
+                        "depositAddress": {
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/DepositAddress"
+                            }
+                          ],
+                          "description": "The order's dedicated deposit address, in the shape of `depositAddress` on `/requests/v3`. Present on every order"
+                        },
                         "fundedAmount": {
-                          "type": "string",
-                          "description": "Base units of the origin currency that left the user's wallet for the order, by a pull or a transfer"
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/SharedAmount"
+                            }
+                          ],
+                          "description": "Funds that moved from the user's wallet into the order's deposit address, by a permit pull or a transfer. In the origin currency"
                         },
                         "filledAmount": {
-                          "type": "string",
-                          "description": "Base units of the destination currency delivered to the recipient"
-                        },
-                        "refundedAmount": {
-                          "type": "string",
-                          "description": "Base units of a fill that didn't go through, which the Relay Depository Contract refunded to refundTo, net of the refund's gas. In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
-                        },
-                        "reversedAmount": {
-                          "type": "string",
-                          "description": "Base units of the origin currency that no fill used, returned from the order's deposit address to refundTo (a reversal)"
-                        },
-                        "withdrawnAmount": {
-                          "type": "string",
-                          "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after Relay Protocol credited the funds there. In the currency that the Relay Depository Contract held for the order"
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/SharedAmount"
+                            }
+                          ],
+                          "description": "Total output delivered to the recipient. In the destination currency"
                         },
                         "returnedAmount": {
-                          "description": "USD total of everything that went back to the user: refundedAmount, reversedAmount, and withdrawnAmount"
+                          "type": "object",
+                          "description": "Everything that went back to the user",
+                          "properties": {
+                            "refundedAmount": {
+                              "allOf": [
+                                {
+                                  "$ref": "#/components/schemas/SharedAmount"
+                                }
+                              ],
+                              "description": "Swept funds of a fill that didn't go through, which a solver refunded to `refundTo`. A refund returns the full swept chunk, with no gas deducted. In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
+                            },
+                            "reversedAmount": {
+                              "allOf": [
+                                {
+                                  "$ref": "#/components/schemas/SharedAmount"
+                                }
+                              ],
+                              "description": "Unswept funds returned from the order's deposit address to `refundTo` (a reversal). In the origin currency"
+                            },
+                            "recoveredAmount": {
+                              "allOf": [
+                                {
+                                  "$ref": "#/components/schemas/SharedAmount"
+                                }
+                              ],
+                              "description": "Swept funds that the depositor claimed and withdrew from the Relay Protocol Hub (a recovery). In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
+                            },
+                            "amountUsd": {
+                              "type": "string",
+                              "description": "USD total of `refundedAmount`, `reversedAmount`, and `recoveredAmount`"
+                            }
+                          }
                         },
                         "steps": {
                           "type": "array",
@@ -745,7 +790,7 @@
                                 "enum": [
                                   "approve",
                                   "authorize",
-                                  "deposit",
+                                  "transfer",
                                   "cancel",
                                   "withdraw"
                                 ]
@@ -788,7 +833,7 @@
                               "depositAddress": {
                                 "type": "object",
                                 "nullable": true,
-                                "description": "Only on the `deposit` step: the order's deposit address, as on a deposit address quote",
+                                "description": "Only on the `transfer` step: the order's deposit address, as on a deposit address quote",
                                 "properties": {
                                   "address": {
                                     "type": "string"
@@ -819,10 +864,11 @@
                                 "price_not_reached",
                                 "no_route",
                                 "insufficient_balance",
-                                "insufficient_allowance"
+                                "insufficient_allowance",
+                                "price_impact_above_max"
                               ],
                               "nullable": true,
-                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason doesn't change the order's status. Null when the check found nothing that stops the fill"
                             },
                             "checkedAt": {
                               "type": "string"
@@ -850,10 +896,11 @@
                                 "price_not_reached",
                                 "no_route",
                                 "insufficient_balance",
-                                "insufficient_allowance"
+                                "insufficient_allowance",
+                                "price_impact_above_max"
                               ],
                               "nullable": true,
-                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason doesn't change the order's status. Null when the check found nothing that stops the fill"
                             },
                             "checkedAt": {
                               "type": "string"
@@ -861,7 +908,10 @@
                           },
                           "description": "The check whose all-in price came closest to `limitPrice`, or to `stopPrice` on a stop order: on a limit order, the highest so far for a sell and the lowest for a buy; on a stop order, the opposite. Once a check reached that price, this is the check furthest past it. Null until a check has an all-in price"
                         }
-                      }
+                      },
+                      "required": [
+                        "depositAddress"
+                      ]
                     }
                   }
                 }
@@ -886,6 +936,7 @@
                       "enum": [
                         "INVALID_REQUEST_PARAMS",
                         "INVALID_ADDRESS",
+                        "BLOCKED_WALLET_ADDRESS",
                         "UNSUPPORTED_CURRENCY",
                         "UNSUPPORTED_ROUTE",
                         "AMOUNT_TOO_LOW",
@@ -899,7 +950,7 @@
                         "FORBIDDEN",
                         "UNKNOWN_ERROR"
                       ],
-                      "description": "`NO_QUOTES` stands for every reason the order could not be quoted that has no code of its own here; the message says which"
+                      "description": "`INVALID_REQUEST_PARAMS` includes an `oco` buy, an `oco` order whose `stopPrice` is not below its `limitPrice`, and a `transfer` with `fundingTime: trigger`. `BLOCKED_WALLET_ADDRESS`: compliance screening blocked `user`, `recipient`, or `refundTo`. `UNSUPPORTED_CURRENCY` includes a currency on Relay's blocked-currency list. `UNSUPPORTED_ROUTE` includes spending funds on Solana without `fundingMethod: transfer`. `INSUFFICIENT_FUNDS` applies only to an order that a permit funds. `NO_QUOTES` stands for every reason the order could not be quoted that has no code of its own here; the message says which"
                     },
                     "errorData": {
                       "description": "Details of the error, when it has any"
@@ -931,6 +982,7 @@
                       "enum": [
                         "INVALID_REQUEST_PARAMS",
                         "INVALID_ADDRESS",
+                        "BLOCKED_WALLET_ADDRESS",
                         "UNSUPPORTED_CURRENCY",
                         "UNSUPPORTED_ROUTE",
                         "AMOUNT_TOO_LOW",
@@ -976,6 +1028,7 @@
                       "enum": [
                         "INVALID_REQUEST_PARAMS",
                         "INVALID_ADDRESS",
+                        "BLOCKED_WALLET_ADDRESS",
                         "UNSUPPORTED_CURRENCY",
                         "UNSUPPORTED_ROUTE",
                         "AMOUNT_TOO_LOW",
@@ -1021,6 +1074,7 @@
                       "enum": [
                         "INVALID_REQUEST_PARAMS",
                         "INVALID_ADDRESS",
+                        "BLOCKED_WALLET_ADDRESS",
                         "UNSUPPORTED_CURRENCY",
                         "UNSUPPORTED_ROUTE",
                         "AMOUNT_TOO_LOW",
@@ -1094,6 +1148,7 @@
                       "enum": [
                         "INVALID_REQUEST_PARAMS",
                         "INVALID_ADDRESS",
+                        "BLOCKED_WALLET_ADDRESS",
                         "UNSUPPORTED_CURRENCY",
                         "UNSUPPORTED_ROUTE",
                         "AMOUNT_TOO_LOW",
@@ -1214,7 +1269,7 @@
             "in": "query",
             "name": "chainId",
             "required": false,
-            "description": "The order's origin or destination chain. Takes a comma-separated list and matches any of its values; different filters must all match. At most 50 values for one filter, counting `filters` too"
+            "description": "The order's origin or destination chain. Ignored when the query has `originChainId` or `destinationChainId`. Takes a comma-separated list and matches any of its values; different filters must all match. At most 50 values for one filter, counting `filters` too"
           },
           {
             "schema": {
@@ -1393,7 +1448,8 @@
                           },
                           "orderHash": {
                             "type": "string",
-                            "description": "EIP-712 hash of the order the user signs"
+                            "description": "EIP-712 hash of the permit the user signs; null on an order that a transfer funds",
+                            "nullable": true
                           },
                           "type": {
                             "type": "string",
@@ -1413,7 +1469,7 @@
                               "requires_action",
                               "closed"
                             ],
-                            "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from the Relay platform's first attempt to fill the order until it closes. `requires_action` when it can't close until Relay acts. `closed` when it ended."
+                            "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from the Relay platform's first attempt to trigger the order until it closes. `requires_action` when it can't close until Relay or the user acts. `closed` when it ended."
                           },
                           "outcome": {
                             "type": "string",
@@ -1423,25 +1479,28 @@
                               "expired"
                             ],
                             "nullable": true,
-                            "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `refundedAmount`, `reversedAmount`, and `withdrawnAmount` show the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
+                            "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `returnedAmount` shows the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
                           },
                           "cancellationReason": {
                             "type": "string",
                             "enum": [
                               "requested",
-                              "access_revoked"
+                              "access_revoked",
+                              "blocked_wallet",
+                              "currency_blocked"
                             ],
                             "nullable": true,
-                            "description": "Who cancelled the order: `requested` by its owner, `access_revoked` when its app lost access to limit orders; null unless the outcome is `cancelled`"
+                            "description": "Why the order was cancelled: `requested` by you or the user, `access_revoked` when its app lost access to limit orders, `blocked_wallet` when compliance screening blocked a wallet of the order after creation, or `currency_blocked` when a currency of the order joined Relay's blocked-currency list; null unless the outcome is `cancelled`"
                           },
                           "requiredAction": {
                             "type": "string",
                             "enum": [
                               "compliance_review",
-                              "manual_recovery"
+                              "manual_refund",
+                              "recovery"
                             ],
                             "nullable": true,
-                            "description": "What Relay has to do before the order can close: `compliance_review` of a wallet check that stopped the order, or `manual_recovery` of funds it couldn't send back automatically; null unless the status is `requires_action`"
+                            "description": "What Relay or the user has to do before the order can close: Relay does a `compliance_review` of a wallet check that stopped the order, or a `manual_refund` when a refund or reversal failed and no automated step is left; the user does a `recovery` of swept funds from the Relay Protocol Hub. Null unless the status is `requires_action`"
                           },
                           "user": {
                             "type": "string"
@@ -1504,7 +1563,10 @@
                             "type": "boolean"
                           },
                           "maxPriceImpact": {
-                            "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and the Relay platform checks again."
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 10000,
+                            "description": "The largest price impact that a fill can have, in basis points. A fill above it doesn't start: the order's status doesn't change, and the Relay platform checks again."
                           },
                           "appFees": {
                             "type": "array",
@@ -1873,28 +1935,63 @@
                             },
                             "description": "The requests that moved the order's funds"
                           },
+                          "depositAddress": {
+                            "allOf": [
+                              {
+                                "$ref": "#/components/schemas/DepositAddress"
+                              }
+                            ],
+                            "description": "The order's dedicated deposit address, in the shape of `depositAddress` on `/requests/v3`. Present on every order"
+                          },
                           "fundedAmount": {
-                            "type": "string",
-                            "description": "Base units of the origin currency that left the user's wallet for the order, by a pull or a transfer"
+                            "allOf": [
+                              {
+                                "$ref": "#/components/schemas/SharedAmount"
+                              }
+                            ],
+                            "description": "Funds that moved from the user's wallet into the order's deposit address, by a permit pull or a transfer. In the origin currency"
                           },
                           "filledAmount": {
-                            "type": "string",
-                            "description": "Base units of the destination currency delivered to the recipient"
-                          },
-                          "refundedAmount": {
-                            "type": "string",
-                            "description": "Base units of a fill that didn't go through, which the Relay Depository Contract refunded to refundTo, net of the refund's gas. In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
-                          },
-                          "reversedAmount": {
-                            "type": "string",
-                            "description": "Base units of the origin currency that no fill used, returned from the order's deposit address to refundTo (a reversal)"
-                          },
-                          "withdrawnAmount": {
-                            "type": "string",
-                            "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after Relay Protocol credited the funds there. In the currency that the Relay Depository Contract held for the order"
+                            "allOf": [
+                              {
+                                "$ref": "#/components/schemas/SharedAmount"
+                              }
+                            ],
+                            "description": "Total output delivered to the recipient. In the destination currency"
                           },
                           "returnedAmount": {
-                            "description": "USD total of everything that went back to the user: refundedAmount, reversedAmount, and withdrawnAmount"
+                            "type": "object",
+                            "description": "Everything that went back to the user",
+                            "properties": {
+                              "refundedAmount": {
+                                "allOf": [
+                                  {
+                                    "$ref": "#/components/schemas/SharedAmount"
+                                  }
+                                ],
+                                "description": "Swept funds of a fill that didn't go through, which a solver refunded to `refundTo`. A refund returns the full swept chunk, with no gas deducted. In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
+                              },
+                              "reversedAmount": {
+                                "allOf": [
+                                  {
+                                    "$ref": "#/components/schemas/SharedAmount"
+                                  }
+                                ],
+                                "description": "Unswept funds returned from the order's deposit address to `refundTo` (a reversal). In the origin currency"
+                              },
+                              "recoveredAmount": {
+                                "allOf": [
+                                  {
+                                    "$ref": "#/components/schemas/SharedAmount"
+                                  }
+                                ],
+                                "description": "Swept funds that the depositor claimed and withdrew from the Relay Protocol Hub (a recovery). In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
+                              },
+                              "amountUsd": {
+                                "type": "string",
+                                "description": "USD total of `refundedAmount`, `reversedAmount`, and `recoveredAmount`"
+                              }
+                            }
                           },
                           "steps": {
                             "type": "array",
@@ -1906,7 +2003,7 @@
                                   "enum": [
                                     "approve",
                                     "authorize",
-                                    "deposit",
+                                    "transfer",
                                     "cancel",
                                     "withdraw"
                                   ]
@@ -1949,7 +2046,7 @@
                                 "depositAddress": {
                                   "type": "object",
                                   "nullable": true,
-                                  "description": "Only on the `deposit` step: the order's deposit address, as on a deposit address quote",
+                                  "description": "Only on the `transfer` step: the order's deposit address, as on a deposit address quote",
                                   "properties": {
                                     "address": {
                                       "type": "string"
@@ -1980,10 +2077,11 @@
                                   "price_not_reached",
                                   "no_route",
                                   "insufficient_balance",
-                                  "insufficient_allowance"
+                                  "insufficient_allowance",
+                                  "price_impact_above_max"
                                 ],
                                 "nullable": true,
-                                "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                                "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason doesn't change the order's status. Null when the check found nothing that stops the fill"
                               },
                               "checkedAt": {
                                 "type": "string"
@@ -2011,10 +2109,11 @@
                                   "price_not_reached",
                                   "no_route",
                                   "insufficient_balance",
-                                  "insufficient_allowance"
+                                  "insufficient_allowance",
+                                  "price_impact_above_max"
                                 ],
                                 "nullable": true,
-                                "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                                "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason doesn't change the order's status. Null when the check found nothing that stops the fill"
                               },
                               "checkedAt": {
                                 "type": "string"
@@ -2022,7 +2121,10 @@
                             },
                             "description": "The check whose all-in price came closest to `limitPrice`, or to `stopPrice` on a stop order: on a limit order, the highest so far for a sell and the lowest for a buy; on a stop order, the opposite. Once a check reached that price, this is the check furthest past it. Null until a check has an all-in price"
                           }
-                        }
+                        },
+                        "required": [
+                          "depositAddress"
+                        ]
                       }
                     },
                     "continuation": {
@@ -2320,7 +2422,8 @@
                         },
                         "orderHash": {
                           "type": "string",
-                          "description": "EIP-712 hash of the order the user signs"
+                          "description": "EIP-712 hash of the permit the user signs; null on an order that a transfer funds",
+                          "nullable": true
                         },
                         "type": {
                           "type": "string",
@@ -2340,7 +2443,7 @@
                             "requires_action",
                             "closed"
                           ],
-                          "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from the Relay platform's first attempt to fill the order until it closes. `requires_action` when it can't close until Relay acts. `closed` when it ended."
+                          "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from the Relay platform's first attempt to trigger the order until it closes. `requires_action` when it can't close until Relay or the user acts. `closed` when it ended."
                         },
                         "outcome": {
                           "type": "string",
@@ -2350,25 +2453,28 @@
                             "expired"
                           ],
                           "nullable": true,
-                          "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `refundedAmount`, `reversedAmount`, and `withdrawnAmount` show the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
+                          "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `returnedAmount` shows the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
                         },
                         "cancellationReason": {
                           "type": "string",
                           "enum": [
                             "requested",
-                            "access_revoked"
+                            "access_revoked",
+                            "blocked_wallet",
+                            "currency_blocked"
                           ],
                           "nullable": true,
-                          "description": "Who cancelled the order: `requested` by its owner, `access_revoked` when its app lost access to limit orders; null unless the outcome is `cancelled`"
+                          "description": "Why the order was cancelled: `requested` by you or the user, `access_revoked` when its app lost access to limit orders, `blocked_wallet` when compliance screening blocked a wallet of the order after creation, or `currency_blocked` when a currency of the order joined Relay's blocked-currency list; null unless the outcome is `cancelled`"
                         },
                         "requiredAction": {
                           "type": "string",
                           "enum": [
                             "compliance_review",
-                            "manual_recovery"
+                            "manual_refund",
+                            "recovery"
                           ],
                           "nullable": true,
-                          "description": "What Relay has to do before the order can close: `compliance_review` of a wallet check that stopped the order, or `manual_recovery` of funds it couldn't send back automatically; null unless the status is `requires_action`"
+                          "description": "What Relay or the user has to do before the order can close: Relay does a `compliance_review` of a wallet check that stopped the order, or a `manual_refund` when a refund or reversal failed and no automated step is left; the user does a `recovery` of swept funds from the Relay Protocol Hub. Null unless the status is `requires_action`"
                         },
                         "user": {
                           "type": "string"
@@ -2431,7 +2537,10 @@
                           "type": "boolean"
                         },
                         "maxPriceImpact": {
-                          "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and the Relay platform checks again."
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 10000,
+                          "description": "The largest price impact that a fill can have, in basis points. A fill above it doesn't start: the order's status doesn't change, and the Relay platform checks again."
                         },
                         "appFees": {
                           "type": "array",
@@ -2800,28 +2909,63 @@
                           },
                           "description": "The requests that moved the order's funds"
                         },
+                        "depositAddress": {
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/DepositAddress"
+                            }
+                          ],
+                          "description": "The order's dedicated deposit address, in the shape of `depositAddress` on `/requests/v3`. Present on every order"
+                        },
                         "fundedAmount": {
-                          "type": "string",
-                          "description": "Base units of the origin currency that left the user's wallet for the order, by a pull or a transfer"
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/SharedAmount"
+                            }
+                          ],
+                          "description": "Funds that moved from the user's wallet into the order's deposit address, by a permit pull or a transfer. In the origin currency"
                         },
                         "filledAmount": {
-                          "type": "string",
-                          "description": "Base units of the destination currency delivered to the recipient"
-                        },
-                        "refundedAmount": {
-                          "type": "string",
-                          "description": "Base units of a fill that didn't go through, which the Relay Depository Contract refunded to refundTo, net of the refund's gas. In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
-                        },
-                        "reversedAmount": {
-                          "type": "string",
-                          "description": "Base units of the origin currency that no fill used, returned from the order's deposit address to refundTo (a reversal)"
-                        },
-                        "withdrawnAmount": {
-                          "type": "string",
-                          "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after Relay Protocol credited the funds there. In the currency that the Relay Depository Contract held for the order"
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/SharedAmount"
+                            }
+                          ],
+                          "description": "Total output delivered to the recipient. In the destination currency"
                         },
                         "returnedAmount": {
-                          "description": "USD total of everything that went back to the user: refundedAmount, reversedAmount, and withdrawnAmount"
+                          "type": "object",
+                          "description": "Everything that went back to the user",
+                          "properties": {
+                            "refundedAmount": {
+                              "allOf": [
+                                {
+                                  "$ref": "#/components/schemas/SharedAmount"
+                                }
+                              ],
+                              "description": "Swept funds of a fill that didn't go through, which a solver refunded to `refundTo`. A refund returns the full swept chunk, with no gas deducted. In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
+                            },
+                            "reversedAmount": {
+                              "allOf": [
+                                {
+                                  "$ref": "#/components/schemas/SharedAmount"
+                                }
+                              ],
+                              "description": "Unswept funds returned from the order's deposit address to `refundTo` (a reversal). In the origin currency"
+                            },
+                            "recoveredAmount": {
+                              "allOf": [
+                                {
+                                  "$ref": "#/components/schemas/SharedAmount"
+                                }
+                              ],
+                              "description": "Swept funds that the depositor claimed and withdrew from the Relay Protocol Hub (a recovery). In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
+                            },
+                            "amountUsd": {
+                              "type": "string",
+                              "description": "USD total of `refundedAmount`, `reversedAmount`, and `recoveredAmount`"
+                            }
+                          }
                         },
                         "steps": {
                           "type": "array",
@@ -2833,7 +2977,7 @@
                                 "enum": [
                                   "approve",
                                   "authorize",
-                                  "deposit",
+                                  "transfer",
                                   "cancel",
                                   "withdraw"
                                 ]
@@ -2876,7 +3020,7 @@
                               "depositAddress": {
                                 "type": "object",
                                 "nullable": true,
-                                "description": "Only on the `deposit` step: the order's deposit address, as on a deposit address quote",
+                                "description": "Only on the `transfer` step: the order's deposit address, as on a deposit address quote",
                                 "properties": {
                                   "address": {
                                     "type": "string"
@@ -2907,10 +3051,11 @@
                                 "price_not_reached",
                                 "no_route",
                                 "insufficient_balance",
-                                "insufficient_allowance"
+                                "insufficient_allowance",
+                                "price_impact_above_max"
                               ],
                               "nullable": true,
-                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason doesn't change the order's status. Null when the check found nothing that stops the fill"
                             },
                             "checkedAt": {
                               "type": "string"
@@ -2938,10 +3083,11 @@
                                 "price_not_reached",
                                 "no_route",
                                 "insufficient_balance",
-                                "insufficient_allowance"
+                                "insufficient_allowance",
+                                "price_impact_above_max"
                               ],
                               "nullable": true,
-                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason doesn't change the order's status. Null when the check found nothing that stops the fill"
                             },
                             "checkedAt": {
                               "type": "string"
@@ -2949,7 +3095,10 @@
                           },
                           "description": "The check whose all-in price came closest to `limitPrice`, or to `stopPrice` on a stop order: on a limit order, the highest so far for a sell and the lowest for a buy; on a stop order, the opposite. Once a check reached that price, this is the check furthest past it. Null until a check has an all-in price"
                         }
-                      }
+                      },
+                      "required": [
+                        "depositAddress"
+                      ]
                     }
                   }
                 }
@@ -3155,6 +3304,219 @@
         }
       }
     },
+    "/orders/{orderId}/history": {
+      "get": {
+        "operationId": "listOrderHistory",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "description": "How many entries to return"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "continuation",
+            "required": false,
+            "description": "The `id` of the last entry already read: the last entry of the previous page, or the last of the `entries` of an `order.updated` webhook. The page starts after it"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "orderId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "x-api-key",
+            "required": true,
+            "description": "API key for authentication."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "entries"
+                  ],
+                  "properties": {
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/HistoryEntry"
+                      },
+                      "description": "The order's history entries, oldest first"
+                    },
+                    "continuation": {
+                      "type": "string",
+                      "description": "The `id` of the last entry on this page. Pass it as `continuation` for the next page; absent on the last page"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string"
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/orders/{orderId}/cancel": {
       "post": {
         "operationId": "cancelOrder",
@@ -3169,7 +3531,7 @@
                   "onchain": {
                     "type": "boolean",
                     "default": false,
-                    "description": "Also return the transaction that invalidates the order's Permit2 nonce"
+                    "description": "Also return the transaction that invalidates the order's Permit2 nonce. Only for an order that a permit funds; `true` on an order that a transfer funds returns `400 INVALID_REQUEST_PARAMS`"
                   }
                 }
               }
@@ -3219,7 +3581,8 @@
                         },
                         "orderHash": {
                           "type": "string",
-                          "description": "EIP-712 hash of the order the user signs"
+                          "description": "EIP-712 hash of the permit the user signs; null on an order that a transfer funds",
+                          "nullable": true
                         },
                         "type": {
                           "type": "string",
@@ -3239,7 +3602,7 @@
                             "requires_action",
                             "closed"
                           ],
-                          "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from the Relay platform's first attempt to fill the order until it closes. `requires_action` when it can't close until Relay acts. `closed` when it ended."
+                          "description": "`pending` until the permit is signed or the transfer arrives. `open` once the funds are committed. `processing` from the Relay platform's first attempt to trigger the order until it closes. `requires_action` when it can't close until Relay or the user acts. `closed` when it ended."
                         },
                         "outcome": {
                           "type": "string",
@@ -3249,25 +3612,28 @@
                             "expired"
                           ],
                           "nullable": true,
-                          "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `refundedAmount`, `reversedAmount`, and `withdrawnAmount` show the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
+                          "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `returnedAmount` shows the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
                         },
                         "cancellationReason": {
                           "type": "string",
                           "enum": [
                             "requested",
-                            "access_revoked"
+                            "access_revoked",
+                            "blocked_wallet",
+                            "currency_blocked"
                           ],
                           "nullable": true,
-                          "description": "Who cancelled the order: `requested` by its owner, `access_revoked` when its app lost access to limit orders; null unless the outcome is `cancelled`"
+                          "description": "Why the order was cancelled: `requested` by you or the user, `access_revoked` when its app lost access to limit orders, `blocked_wallet` when compliance screening blocked a wallet of the order after creation, or `currency_blocked` when a currency of the order joined Relay's blocked-currency list; null unless the outcome is `cancelled`"
                         },
                         "requiredAction": {
                           "type": "string",
                           "enum": [
                             "compliance_review",
-                            "manual_recovery"
+                            "manual_refund",
+                            "recovery"
                           ],
                           "nullable": true,
-                          "description": "What Relay has to do before the order can close: `compliance_review` of a wallet check that stopped the order, or `manual_recovery` of funds it couldn't send back automatically; null unless the status is `requires_action`"
+                          "description": "What Relay or the user has to do before the order can close: Relay does a `compliance_review` of a wallet check that stopped the order, or a `manual_refund` when a refund or reversal failed and no automated step is left; the user does a `recovery` of swept funds from the Relay Protocol Hub. Null unless the status is `requires_action`"
                         },
                         "user": {
                           "type": "string"
@@ -3330,7 +3696,10 @@
                           "type": "boolean"
                         },
                         "maxPriceImpact": {
-                          "description": "The largest price impact that a fill can have. A fill above it doesn't start: the order stays `processing`, and the Relay platform checks again."
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 10000,
+                          "description": "The largest price impact that a fill can have, in basis points. A fill above it doesn't start: the order's status doesn't change, and the Relay platform checks again."
                         },
                         "appFees": {
                           "type": "array",
@@ -3699,28 +4068,63 @@
                           },
                           "description": "The requests that moved the order's funds"
                         },
+                        "depositAddress": {
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/DepositAddress"
+                            }
+                          ],
+                          "description": "The order's dedicated deposit address, in the shape of `depositAddress` on `/requests/v3`. Present on every order"
+                        },
                         "fundedAmount": {
-                          "type": "string",
-                          "description": "Base units of the origin currency that left the user's wallet for the order, by a pull or a transfer"
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/SharedAmount"
+                            }
+                          ],
+                          "description": "Funds that moved from the user's wallet into the order's deposit address, by a permit pull or a transfer. In the origin currency"
                         },
                         "filledAmount": {
-                          "type": "string",
-                          "description": "Base units of the destination currency delivered to the recipient"
-                        },
-                        "refundedAmount": {
-                          "type": "string",
-                          "description": "Base units of a fill that didn't go through, which the Relay Depository Contract refunded to refundTo, net of the refund's gas. In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
-                        },
-                        "reversedAmount": {
-                          "type": "string",
-                          "description": "Base units of the origin currency that no fill used, returned from the order's deposit address to refundTo (a reversal)"
-                        },
-                        "withdrawnAmount": {
-                          "type": "string",
-                          "description": "Base units that the user withdrew from their balance in the Relay Protocol Hub, after Relay Protocol credited the funds there. In the currency that the Relay Depository Contract held for the order"
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/SharedAmount"
+                            }
+                          ],
+                          "description": "Total output delivered to the recipient. In the destination currency"
                         },
                         "returnedAmount": {
-                          "description": "USD total of everything that went back to the user: refundedAmount, reversedAmount, and withdrawnAmount"
+                          "type": "object",
+                          "description": "Everything that went back to the user",
+                          "properties": {
+                            "refundedAmount": {
+                              "allOf": [
+                                {
+                                  "$ref": "#/components/schemas/SharedAmount"
+                                }
+                              ],
+                              "description": "Swept funds of a fill that didn't go through, which a solver refunded to `refundTo`. A refund returns the full swept chunk, with no gas deducted. In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
+                            },
+                            "reversedAmount": {
+                              "allOf": [
+                                {
+                                  "$ref": "#/components/schemas/SharedAmount"
+                                }
+                              ],
+                              "description": "Unswept funds returned from the order's deposit address to `refundTo` (a reversal). In the origin currency"
+                            },
+                            "recoveredAmount": {
+                              "allOf": [
+                                {
+                                  "$ref": "#/components/schemas/SharedAmount"
+                                }
+                              ],
+                              "description": "Swept funds that the depositor claimed and withdrew from the Relay Protocol Hub (a recovery). In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
+                            },
+                            "amountUsd": {
+                              "type": "string",
+                              "description": "USD total of `refundedAmount`, `reversedAmount`, and `recoveredAmount`"
+                            }
+                          }
                         },
                         "steps": {
                           "type": "array",
@@ -3732,7 +4136,7 @@
                                 "enum": [
                                   "approve",
                                   "authorize",
-                                  "deposit",
+                                  "transfer",
                                   "cancel",
                                   "withdraw"
                                 ]
@@ -3775,7 +4179,7 @@
                               "depositAddress": {
                                 "type": "object",
                                 "nullable": true,
-                                "description": "Only on the `deposit` step: the order's deposit address, as on a deposit address quote",
+                                "description": "Only on the `transfer` step: the order's deposit address, as on a deposit address quote",
                                 "properties": {
                                   "address": {
                                     "type": "string"
@@ -3806,10 +4210,11 @@
                                 "price_not_reached",
                                 "no_route",
                                 "insufficient_balance",
-                                "insufficient_allowance"
+                                "insufficient_allowance",
+                                "price_impact_above_max"
                               ],
                               "nullable": true,
-                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason doesn't change the order's status. Null when the check found nothing that stops the fill"
                             },
                             "checkedAt": {
                               "type": "string"
@@ -3837,10 +4242,11 @@
                                 "price_not_reached",
                                 "no_route",
                                 "insufficient_balance",
-                                "insufficient_allowance"
+                                "insufficient_allowance",
+                                "price_impact_above_max"
                               ],
                               "nullable": true,
-                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, or the user's balance or Permit2 allowance is below the order's amount; null when the check found nothing that stops the fill"
+                              "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason doesn't change the order's status. Null when the check found nothing that stops the fill"
                             },
                             "checkedAt": {
                               "type": "string"
@@ -3848,7 +4254,10 @@
                           },
                           "description": "The check whose all-in price came closest to `limitPrice`, or to `stopPrice` on a stop order: on a limit order, the highest so far for a sell and the lowest for a buy; on a stop order, the opposite. Once a check reached that price, this is the check furthest past it. Null until a check has an all-in price"
                         }
-                      }
+                      },
+                      "required": [
+                        "depositAddress"
+                      ]
                     }
                   }
                 }
@@ -3869,7 +4278,8 @@
                       "type": "string"
                     },
                     "errorCode": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "`INVALID_REQUEST_PARAMS` when `onchain` is `true` on an order that a transfer funds"
                     },
                     "errorData": {
                       "description": "Details of the error, when it has any"
@@ -3981,7 +4391,8 @@
                       "type": "string"
                     },
                     "errorCode": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "`ORDER_NOT_CANCELLABLE` while a pull, a fill (including a partial fill), a refund, or a reversal of the order's funds is running, while the order is in `requires_action`, or after `expiresAt`. `ORDER_ALREADY_CANCELLED` when the order is already cancelled, or its cancellation is waiting for a refund or reversal to finish"
                     },
                     "errorData": {
                       "description": "Details of the error, when it has any"
@@ -4052,6 +4463,308 @@
             }
           }
         }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Currency": {
+        "type": "object",
+        "properties": {
+          "chainId": {
+            "type": "number"
+          },
+          "address": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "decimals": {
+            "type": "number"
+          },
+          "metadata": {
+            "type": "object",
+            "properties": {
+              "logoURI": {
+                "type": "string"
+              },
+              "verified": {
+                "type": "boolean"
+              },
+              "isNative": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "SharedAmount": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "amountFormatted": {
+            "type": "string"
+          },
+          "amountUsd": {
+            "type": "string"
+          },
+          "minimumAmount": {
+            "type": "string"
+          }
+        }
+      },
+      "DepositAddress": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "open"
+            ]
+          },
+          "depositor": {
+            "type": "string",
+            "nullable": true
+          },
+          "depositTxHash": {
+            "type": "string",
+            "nullable": true
+          },
+          "recoveryAddress": {
+            "type": "string",
+            "nullable": true,
+            "description": "Origin-chain address that can recover deposit-address funds if the recipient wallet is later blocked. Null when not specified."
+          }
+        }
+      },
+      "HistoryEntry": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Status",
+            "description": "A change of the order's status",
+            "required": [
+              "id",
+              "createdAt",
+              "type",
+              "status",
+              "outcome"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The entry's id, unique within the order. The `order.updated` webhook sends the same entry with the same id"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the entry was stored"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "status"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "open",
+                  "processing",
+                  "requires_action",
+                  "closed"
+                ]
+              },
+              "outcome": {
+                "type": "string",
+                "nullable": true,
+                "enum": [
+                  "filled",
+                  "cancelled",
+                  "expired"
+                ],
+                "description": "How the order closed; null unless the status is `closed`"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "Funding or reversal",
+            "description": "Funds moved into the order's deposit address (`funding`), or unswept funds went back from it to `refundTo` (`reversal`)",
+            "required": [
+              "id",
+              "createdAt",
+              "type",
+              "state",
+              "amount"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The entry's id, unique within the order. The `order.updated` webhook sends the same entry with the same id"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the entry was stored"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "funding",
+                  "reversal"
+                ]
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "started",
+                  "succeeded",
+                  "failed"
+                ]
+              },
+              "amount": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SharedAmount"
+                  }
+                ],
+                "description": "The amount moved, in the origin currency"
+              },
+              "txHash": {
+                "type": "string",
+                "description": "The transaction that moves the funds; present when there is one"
+              },
+              "recordId": {
+                "type": "string",
+                "description": "The Relay request that moves the funds; present when there is one"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "Sweep, fill, refund, or recovery",
+            "description": "A chunk moved from the deposit address to the Relay Depository Contract (`sweep`), an order fill (`fill`), a solver's refund of a swept chunk (`refund`), or the depositor's withdrawal of a claimed chunk (`recovery`)",
+            "required": [
+              "id",
+              "createdAt",
+              "type",
+              "state",
+              "amount",
+              "recordId"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The entry's id, unique within the order. The `order.updated` webhook sends the same entry with the same id"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the entry was stored"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "sweep",
+                  "fill",
+                  "refund",
+                  "recovery"
+                ]
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "started",
+                  "succeeded",
+                  "failed"
+                ]
+              },
+              "amount": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SharedAmount"
+                  }
+                ],
+                "description": "The amount moved"
+              },
+              "recordId": {
+                "type": "string",
+                "description": "The Relay request that moves the funds"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "Price check",
+            "description": "A recorded price check: the first one, each change of `reason`, and each move of the price into a closer band (within 10%, 5%, and 1% of the target price)",
+            "required": [
+              "id",
+              "createdAt",
+              "type",
+              "marketPrice",
+              "allInPrice",
+              "reason",
+              "checkedAt"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The entry's id, unique within the order. The `order.updated` webhook sends the same entry with the same id"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the entry was stored"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "price_check"
+                ]
+              },
+              "marketPrice": {
+                "type": "string",
+                "nullable": true,
+                "description": "USD per whole unit of the target currency before the relayer and app fees; null when the order could not be quoted or a fee has no USD amount"
+              },
+              "allInPrice": {
+                "type": "string",
+                "nullable": true,
+                "description": "USD per whole unit of the target currency after all fees, which is what `limitPrice` is compared with; null when the order could not be quoted"
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "price_not_reached",
+                  "no_route",
+                  "insufficient_balance",
+                  "insufficient_allowance",
+                  "price_impact_above_max"
+                ],
+                "nullable": true,
+                "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason doesn't change the order's status. Null when the check found nothing that stops the fill"
+              },
+              "checkedAt": {
+                "type": "string"
+              }
+            }
+          }
+        ]
       }
     }
   }

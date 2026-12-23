@@ -1,0 +1,11 @@
+---
+title: "Get Order History"
+description: "Read the paged history of status changes, fund movements, and price checks for one order."
+openapi: "/limit-orders/orders-openapi.json GET /orders/{orderId}/history"
+playground: "simple"
+hidden: true
+---
+
+Returns the history of one order in pages, oldest entry first, always reflecting current state. Each entry has an **`id`** that matches the entry **`id`** sent by the [`order.updated` webhook](/limit-orders/webhook).
+
+Pass the **`id`** of the last entry you received (either from the previous page's `continuation` or from the last `order.updated` webhook) as **`continuation`** to read only newer entries.

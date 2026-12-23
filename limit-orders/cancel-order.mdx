@@ -5,3 +5,7 @@ openapi: "/limit-orders/orders-openapi.json POST /orders/{orderId}/cancel"
 playground: "simple"
 hidden: true
 ---
+
+A soft cancel (`{}`) stops new fills with no gas cost and deletes any stored Permit2 signature. Passing `{"onchain": true}` also returns a `cancel` transaction step to burn the Permit2 nonce onchain while the permit is still valid and unused. For transfer-funded orders, `onchain: true` returns `400 INVALID_REQUEST_PARAMS` because there is no permit to invalidate.
+
+Cancels return `409 ORDER_NOT_CANCELLABLE` while a pull, any fill (including a partial fill), a refund, or a reversal of the order's funds is running, while the order is in `requires_action`, or after **`expiresAt`**.

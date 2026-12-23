@@ -5,9 +5,13 @@ description: "Receive the new entries in a limit order's history as a signed web
 hidden: true
 ---
 
-The Relay platform sends an `order.updated` webhook whenever new history entries are recorded on an order, delivering to every enabled endpoint on the order's app subscribed to the event. Entries written together are batched into a single delivery, so one webhook can contain multiple entries.
+<Warning>
+**Closed beta.** This page describes the target Orders API contract; some entry types and fields are not live on `https://api.relay.link` yet and may change before general availability. See the [changelog](/limit-orders/changelog) for recent updates.
+</Warning>
 
-Contact the Relay team to configure `order.updated` webhooks for your app, since self-serve setup isn't available in the Dashboard yet. For shared objects, error codes, and limits, see the [Limit Orders API Reference](/limit-orders/api-reference).
+The Relay platform sends an `order.updated` webhook whenever new history entries are recorded on an order, delivering to every enabled endpoint on the order's app subscribed to the event. Entries written together are batched into a single delivery, so one webhook can contain multiple entries. A `pending` order that expires at **`expiresAt`** also writes a closing `status` entry and sends `order.updated`.
+
+Contact the Relay team to configure `order.updated` webhooks for your app, since self-serve setup is not available in the Dashboard yet. To catch up or page through past entries, call [`GET /orders/{orderId}/history`](/limit-orders/order-history). For shared objects, error codes, and limits, see the [Limit Orders API Reference](/limit-orders/api-reference).
 
 ## Payload
 
@@ -20,25 +24,30 @@ Contact the Relay team to configure `order.updated` webhooks for your app, since
 
 ## History entry
 
-Every entry has an **`id`** unique within the order, a **`createdAt`** timestamp, and a **`type`**:
+Every entry has an **`id`** unique within the order (matching the **`id`** returned by [`GET /orders/{orderId}/history`](/limit-orders/order-history)), a **`createdAt`** timestamp, and a **`type`**:
 
 | `type` | Other fields | Meaning |
 | --- | --- | --- |
-| `status` | `status`, `outcome` | The order's status changed (`outcome` is populated when the order closes). Every signed or funded order emits an `open` status entry, including transfer-funded orders. Orders cancelled or expired while `pending` transition directly to `closed`. |
-| `funding` | `state`, `recordId` | Funds left the user's wallet for the order, either via the Permit2 contract after the Relay platform submitted the permit, or when the user's transfer arrived. Displayed as "Order funded". |
-| `sweep` | `state`, `recordId` | The order's deposit address moved part of the funds into the [Relay Depository Contract](/references/protocol/overview) for a fill. |
-| `fill` | `state`, `recordId` | An order fill. Orders with partial fills emit one entry per fill. |
-| `refund` | `state`, `recordId` | Refund of funds from a failed fill to `refundTo`. |
-| `reversal` | `state` | Unused funds returned from the order's deposit address to `refundTo`. |
-| `claim` | `state`, `recordId` | Relay Protocol credited funds from a failed fill to the user's balance in the Relay Protocol Hub. |
-| `withdrawal` | `state`, `recordId` | The user withdrew a credited balance from the Relay Protocol Hub (see [Programmatic Withdrawals](/references/protocol/guides/withdrawals)). |
+| `status` | `status`, `outcome` | The order's status changed (`outcome` is populated when the order closes). Every signed or funded order emits an `open` status entry, including transfer-funded orders. Orders cancelled or expired while `pending` transition directly to `closed` and emit this entry. |
+| `funding` | `state`, `amount`, `txHash?`, `recordId?` | Funds moved from the user's wallet into the order's deposit address via a Permit2 pull or a transfer. Displayed as "Order funded". |
+| `sweep` | `state`, `amount`, `recordId` | The order's deposit address moved a chunk into the [Relay Depository Contract](/references/protocol/overview) for a fill. |
+| `fill` | `state`, `amount`, `recordId` | An order fill. Orders with partial fills emit one entry per fill. |
+| `refund` | `state`, `amount`, `recordId` | Refund of a swept chunk from a failed fill to `refundTo`. |
+| `reversal` | `state`, `amount`, `txHash?`, `recordId?` | Unswept funds returned from the order's deposit address to `refundTo`. |
+| `recovery` | `state`, `amount`, `recordId` | The depositor withdrew a claimed swept chunk from the Relay Protocol Hub (see [Programmatic Withdrawals](/references/protocol/guides/withdrawals)). Claims are internal to Relay and do not emit a separate entry. |
+| `price_check` | `marketPrice`, `allInPrice`, `reason`, `checkedAt` | Recorded on the first price check, on every change of `reason`, and each time the price moves into a closer band (within 10%, 5%, and 1% of the target price). |
 
-**`state`** is `started`, `succeeded`, or `failed`. **`recordId`** holds the Relay request ID (also listed in **`order.requestIds`**), and is omitted for `reversal` entries and for `funding` entries on deposit-address orders. Each base-unit amount on the order, such as **`fundedAmount`**, totals the entries of its type in the `succeeded` state.
+For fund movements:
+- **`state`** is `started`, `succeeded`, or `failed`.
+- **`amount`** uses Relay's shared amount object (`currency`, `amount`, `amountFormatted`, `amountUsd`, `minimumAmount`), matching `/requests/v3` and `/quote/v3`.
+- **`txHash`** is included on `funding` and `reversal` entries whenever a transaction exists.
+- **`recordId`** holds the Relay request ID (also listed in **`order.requestIds`**) when the movement has a Relay request; it is optional on `funding` and `reversal` entries.
+- Each amount object on the order (`fundedAmount`, `filledAmount`, and the fields inside `returnedAmount`) totals the entries of its type in the `succeeded` state.
 
 ## Delivery
 
 - Webhooks include `X-Signature-Timestamp` and `X-Signature-SHA256` headers, where `X-Signature-SHA256` is the HMAC-SHA256 digest of `<timestamp>.<body>` signed with one of your app's active API keys. Verify signatures against every active key on your app, matching [request webhooks](/references/api/api_guides/webhooks#verification).
 - Failed or timed-out deliveries retry with exponential backoff, so the same entry can arrive more than once. Entry IDs are unique within an order, so deduplicate on the pair `(data.order.id, entry.id)`.
-- Delivery order across webhooks is not guaranteed, though **`entries`** within a single webhook preserve the order they were written. Treat entry IDs as opaque and use them only for deduplication.
+- Webhooks can arrive out of order, though **`entries`** within a single webhook keep the order they were written. Treat entry IDs as opaque and use them for deduplication or as the **`continuation`** cursor on [`GET /orders/{orderId}/history`](/limit-orders/order-history).
 - Because order statuses never move backward, always keep the status furthest along the lifecycle (`pending` -> `open` -> `processing` -> `requires_action` -> `closed`). For all other fields, keep the **`data.order`** snapshot with the latest **`updatedAt`**.
-- Events recorded before an endpoint subscribed are not replayed.
+- Events recorded before an endpoint subscribed are not replayed. Call [`GET /orders/{orderId}/history`](/limit-orders/order-history) to read earlier entries.

@@ -8,4 +8,6 @@ hidden: true
 
 **`orderId`** matches the order's **`id`** rather than a protocol order ID. Queries by **`orderId`** always return each order's current state, while other list queries can lag slightly behind writes.
 
+When a query includes **`originChainId`** or **`destinationChainId`**, **`GET /orders`** ignores **`chainId`**.
+
 Queries that exceed the 3-second time budget return `400 QUERY_TIMEOUT` instead of a partial page. Narrow the query by filtering on **`user`**, **`status`**, a chain, or a time range.
