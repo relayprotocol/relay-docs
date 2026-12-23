@@ -263,7 +263,8 @@
                           "enum": [
                             "filled",
                             "cancelled",
-                            "expired"
+                            "expired",
+                            null
                           ],
                           "nullable": true,
                           "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `returnedAmount` shows the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
@@ -274,7 +275,8 @@
                             "requested",
                             "access_revoked",
                             "blocked_wallet",
-                            "currency_blocked"
+                            "currency_blocked",
+                            null
                           ],
                           "nullable": true,
                           "description": "Why the order was cancelled: `requested` by you or the user, `access_revoked` when its app lost access to limit orders, `blocked_wallet` when compliance screening blocked a wallet of the order after creation, or `currency_blocked` when a currency of the order joined Relay's blocked-currency list; null unless the outcome is `cancelled`"
@@ -284,7 +286,8 @@
                           "enum": [
                             "compliance_review",
                             "manual_refund",
-                            "recovery"
+                            "recovery",
+                            null
                           ],
                           "nullable": true,
                           "description": "What Relay or the user has to do before the order can close: Relay does a `compliance_review` of a wallet check that stopped the order, or a `manual_refund` when a refund or reversal failed and no automated step is left; the user does a `recovery` of swept funds from the Relay Protocol Hub. Null unless the status is `requires_action`"
@@ -865,7 +868,8 @@
                                 "no_route",
                                 "insufficient_balance",
                                 "insufficient_allowance",
-                                "price_impact_above_max"
+                                "price_impact_above_max",
+                                null
                               ],
                               "nullable": true,
                               "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason doesn't change the order's status. Null when the check found nothing that stops the fill"
@@ -897,7 +901,8 @@
                                 "no_route",
                                 "insufficient_balance",
                                 "insufficient_allowance",
-                                "price_impact_above_max"
+                                "price_impact_above_max",
+                                null
                               ],
                               "nullable": true,
                               "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason doesn't change the order's status. Null when the check found nothing that stops the fill"
@@ -1476,7 +1481,8 @@
                             "enum": [
                               "filled",
                               "cancelled",
-                              "expired"
+                              "expired",
+                              null
                             ],
                             "nullable": true,
                             "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `returnedAmount` shows the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
@@ -1487,7 +1493,8 @@
                               "requested",
                               "access_revoked",
                               "blocked_wallet",
-                              "currency_blocked"
+                              "currency_blocked",
+                              null
                             ],
                             "nullable": true,
                             "description": "Why the order was cancelled: `requested` by you or the user, `access_revoked` when its app lost access to limit orders, `blocked_wallet` when compliance screening blocked a wallet of the order after creation, or `currency_blocked` when a currency of the order joined Relay's blocked-currency list; null unless the outcome is `cancelled`"
@@ -1497,7 +1504,8 @@
                             "enum": [
                               "compliance_review",
                               "manual_refund",
-                              "recovery"
+                              "recovery",
+                              null
                             ],
                             "nullable": true,
                             "description": "What Relay or the user has to do before the order can close: Relay does a `compliance_review` of a wallet check that stopped the order, or a `manual_refund` when a refund or reversal failed and no automated step is left; the user does a `recovery` of swept funds from the Relay Protocol Hub. Null unless the status is `requires_action`"
@@ -2078,7 +2086,8 @@
                                   "no_route",
                                   "insufficient_balance",
                                   "insufficient_allowance",
-                                  "price_impact_above_max"
+                                  "price_impact_above_max",
+                                  null
                                 ],
                                 "nullable": true,
                                 "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason doesn't change the order's status. Null when the check found nothing that stops the fill"
@@ -2110,7 +2119,8 @@
                                   "no_route",
                                   "insufficient_balance",
                                   "insufficient_allowance",
-                                  "price_impact_above_max"
+                                  "price_impact_above_max",
+                                  null
                                 ],
                                 "nullable": true,
                                 "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason doesn't change the order's status. Null when the check found nothing that stops the fill"
@@ -2450,7 +2460,8 @@
                           "enum": [
                             "filled",
                             "cancelled",
-                            "expired"
+                            "expired",
+                            null
                           ],
                           "nullable": true,
                           "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `returnedAmount` shows the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
@@ -2461,7 +2472,8 @@
                             "requested",
                             "access_revoked",
                             "blocked_wallet",
-                            "currency_blocked"
+                            "currency_blocked",
+                            null
                           ],
                           "nullable": true,
                           "description": "Why the order was cancelled: `requested` by you or the user, `access_revoked` when its app lost access to limit orders, `blocked_wallet` when compliance screening blocked a wallet of the order after creation, or `currency_blocked` when a currency of the order joined Relay's blocked-currency list; null unless the outcome is `cancelled`"
@@ -2471,7 +2483,8 @@
                           "enum": [
                             "compliance_review",
                             "manual_refund",
-                            "recovery"
+                            "recovery",
+                            null
                           ],
                           "nullable": true,
                           "description": "What Relay or the user has to do before the order can close: Relay does a `compliance_review` of a wallet check that stopped the order, or a `manual_refund` when a refund or reversal failed and no automated step is left; the user does a `recovery` of swept funds from the Relay Protocol Hub. Null unless the status is `requires_action`"
@@ -3052,7 +3065,8 @@
                                 "no_route",
                                 "insufficient_balance",
                                 "insufficient_allowance",
-                                "price_impact_above_max"
+                                "price_impact_above_max",
+                                null
                               ],
                               "nullable": true,
                               "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason doesn't change the order's status. Null when the check found nothing that stops the fill"
@@ -3084,7 +3098,8 @@
                                 "no_route",
                                 "insufficient_balance",
                                 "insufficient_allowance",
-                                "price_impact_above_max"
+                                "price_impact_above_max",
+                                null
                               ],
                               "nullable": true,
                               "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason doesn't change the order's status. Null when the check found nothing that stops the fill"
@@ -3327,7 +3342,7 @@
             "in": "query",
             "name": "continuation",
             "required": false,
-            "description": "The `id` of the last entry already read: the last entry of the previous page, or the last of the `entries` of an `order.updated` webhook. The page starts after it"
+            "description": "The `id` of the last entry already read: the last entry of the previous page, or an entry of an `order.updated` webhook. The page starts after it, so an earlier entry that you missed is not returned"
           },
           {
             "schema": {
@@ -3609,7 +3624,8 @@
                           "enum": [
                             "filled",
                             "cancelled",
-                            "expired"
+                            "expired",
+                            null
                           ],
                           "nullable": true,
                           "description": "How a closed order ended; null until the order closes. A cancelled or expired order can have filled in part; `returnedAmount` shows the funds sent back. An order whose funds can be neither delivered nor sent back stays `requires_action`"
@@ -3620,7 +3636,8 @@
                             "requested",
                             "access_revoked",
                             "blocked_wallet",
-                            "currency_blocked"
+                            "currency_blocked",
+                            null
                           ],
                           "nullable": true,
                           "description": "Why the order was cancelled: `requested` by you or the user, `access_revoked` when its app lost access to limit orders, `blocked_wallet` when compliance screening blocked a wallet of the order after creation, or `currency_blocked` when a currency of the order joined Relay's blocked-currency list; null unless the outcome is `cancelled`"
@@ -3630,7 +3647,8 @@
                           "enum": [
                             "compliance_review",
                             "manual_refund",
-                            "recovery"
+                            "recovery",
+                            null
                           ],
                           "nullable": true,
                           "description": "What Relay or the user has to do before the order can close: Relay does a `compliance_review` of a wallet check that stopped the order, or a `manual_refund` when a refund or reversal failed and no automated step is left; the user does a `recovery` of swept funds from the Relay Protocol Hub. Null unless the status is `requires_action`"
@@ -4211,7 +4229,8 @@
                                 "no_route",
                                 "insufficient_balance",
                                 "insufficient_allowance",
-                                "price_impact_above_max"
+                                "price_impact_above_max",
+                                null
                               ],
                               "nullable": true,
                               "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason doesn't change the order's status. Null when the check found nothing that stops the fill"
@@ -4243,7 +4262,8 @@
                                 "no_route",
                                 "insufficient_balance",
                                 "insufficient_allowance",
-                                "price_impact_above_max"
+                                "price_impact_above_max",
+                                null
                               ],
                               "nullable": true,
                               "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason doesn't change the order's status. Null when the check found nothing that stops the fill"
@@ -4392,7 +4412,7 @@
                     },
                     "errorCode": {
                       "type": "string",
-                      "description": "`ORDER_NOT_CANCELLABLE` while a pull, a fill (including a partial fill), a refund, or a reversal of the order's funds is running, while the order is in `requires_action`, or after `expiresAt`. `ORDER_ALREADY_CANCELLED` when the order is already cancelled, or its cancellation is waiting for a refund or reversal to finish"
+                      "description": "`ORDER_NOT_CANCELLABLE` while a pull, a fill (including a partial fill), a refund, or a reversal of the order's funds is running, while the order is in `requires_action`, or after `expiresAt`. `ORDER_ALREADY_CANCELLED` takes precedence once a cancel is accepted, including while the order waits for its refund or reversal"
                     },
                     "errorData": {
                       "description": "Details of the error, when it has any"
@@ -4595,7 +4615,8 @@
                 "enum": [
                   "filled",
                   "cancelled",
-                  "expired"
+                  "expired",
+                  null
                 ],
                 "description": "How the order closed; null unless the status is `closed`"
               }
@@ -4754,7 +4775,8 @@
                   "no_route",
                   "insufficient_balance",
                   "insufficient_allowance",
-                  "price_impact_above_max"
+                  "price_impact_above_max",
+                  null
                 ],
                 "nullable": true,
                 "description": "Why the check did not start a fill: the all-in price is short of `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason doesn't change the order's status. Null when the check found nothing that stops the fill"

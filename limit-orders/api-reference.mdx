@@ -164,8 +164,8 @@ Schema validation errors such as missing fields or invalid formats return only *
 | `CLIENT_ORDER_ID_EXISTS` | 409 | Create | This `clientOrderId` already belongs to another order created without this `Idempotency-Key` or with a different one. |
 | `ORDER_ALREADY_SIGNED` | 409 | Sign | The order is already signed. Safe to treat as success. |
 | `ORDER_NOT_PENDING` | 409 | Sign | The order closed before the user signed it (cancelled while `pending` or expired). |
-| `ORDER_ALREADY_CANCELLED` | 409 | Cancel | The order is already cancelled, or cancellation is waiting for a refund or reversal to finish. |
-| `ORDER_NOT_CANCELLABLE` | 409 | Cancel | A pull, any fill (including a partial fill), a refund, or a reversal of the order's funds is running, the order is in `requires_action`, or `expiresAt` has passed. |
+| `ORDER_ALREADY_CANCELLED` | 409 | Cancel | The order is already cancelled, or an accepted cancel is waiting for its refund or reversal to finish. Safe to treat as success when retrying a cancel. |
+| `ORDER_NOT_CANCELLABLE` | 409 | Cancel | No cancel was accepted yet, and a pull, any fill (including a partial fill), a refund, or a reversal of the order's funds is running, the order is in `requires_action`, or `expiresAt` has passed. |
 | `UNKNOWN_ERROR` | 500 | All | Unexpected server error ("Could not process request"). Includes `requestId` when available and is safe to retry (use the same `Idempotency-Key` when retrying `POST /orders`). |
 
 ## Limits

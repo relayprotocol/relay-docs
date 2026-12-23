@@ -8,4 +8,6 @@ hidden: true
 
 Returns the history of one order in pages, oldest entry first, always reflecting current state. Each entry has an **`id`** that matches the entry **`id`** sent by the [`order.updated` webhook](/limit-orders/webhook).
 
-Pass the **`id`** of the last entry you received (either from the previous page's `continuation` or from the last `order.updated` webhook) as **`continuation`** to read only newer entries.
+Pass an entry's **`id`** as **`continuation`** to read only the entries after it. To read every entry, start without **`continuation`** and pass each page's `continuation` to get the next page.
+
+An **`id`** from an `order.updated` webhook also works, but webhooks can arrive late or out of order, so starting from one skips any earlier entry you missed. To catch up, continue from the last history page you read, or start from the beginning.

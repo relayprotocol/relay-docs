@@ -13,7 +13,7 @@ hidden: true
 
 ### Added
 
-- **Order history endpoint:** Added [`GET /orders/{orderId}/history`](/limit-orders/order-history) (oldest-first paging, always current state). Pass the opaque `id` of the last seen entry from a previous page or an `order.updated` webhook as `continuation`.
+- **Order history endpoint:** Added [`GET /orders/{orderId}/history`](/limit-orders/order-history) (oldest-first paging, always current state). Pass an entry's opaque `id`, from a previous page or an `order.updated` webhook, as `continuation` to read the entries after it.
 - **Required actions and cancel reasons:** Added `requiredAction: "recovery"` (user withdrawal of a claimed swept chunk from the Relay Protocol Hub) and `cancellationReason` values `blocked_wallet` and `currency_blocked`.
 - **Price-check history and reason:** Added `price_check` history entries (emitted on the first check, on each `reason` change, and when the price enters the 10%, 5%, and 1% bands) and price-check reason `price_impact_above_max` (clarifying that a price check with a `reason` does not change order status). Specified `maxPriceImpact` in basis points (`0` to `10000`), with Relay defaults for stop orders and OCO stop sides when omitted.
 - **Creation refusals:** Documented `400 BLOCKED_WALLET_ADDRESS`, blocked currencies under `400 UNSUPPORTED_CURRENCY`, Solana spending without `fundingMethod: "transfer"` under `400 UNSUPPORTED_ROUTE`, and `400 INVALID_REQUEST_PARAMS` for OCO buys or an OCO `stopPrice` not below `limitPrice`.

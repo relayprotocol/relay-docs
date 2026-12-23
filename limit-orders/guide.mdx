@@ -566,7 +566,7 @@ Orders expire between 15 minutes and 30 days from creation, controlled by **`exp
     **Handling deliveries:**
 
     - Failed or timed-out deliveries retry with exponential backoff, so the same entry can arrive more than once if your endpoint responds slowly. Deduplicate on the pair `(data.order.id, entry.id)`.
-    - Webhooks can arrive out of order, though **`entries`** within a single webhook keep the order they were written. Treat entry IDs as opaque and use them for deduplication or as the **`continuation`** cursor on [`GET /orders/{orderId}/history`](/limit-orders/order-history).
+    - Webhooks can arrive out of order, though **`entries`** within a single webhook keep the order they were written. Treat entry IDs as opaque and use them for deduplication or as the **`continuation`** cursor on [`GET /orders/{orderId}/history`](/limit-orders/order-history). To recover a late or missed webhook, continue from the last history page you read, not from the latest webhook.
     - Because order statuses never move backward, always keep the status furthest along the lifecycle (`pending` -> `open` -> `processing` -> `requires_action` -> `closed`). For all other fields, keep the `order` snapshot with the latest **`updatedAt`**.
     - Events recorded before your endpoint subscribed are not replayed. Fetch the order with [`GET /orders?orderId=`](/limit-orders/list-orders) or page through its history with [`GET /orders/{orderId}/history`](/limit-orders/order-history) to catch up.
     - Return a 2xx response promptly and handle slow work asynchronously.
@@ -675,8 +675,8 @@ Orders expire between 15 minutes and 30 days from creation, controlled by **`exp
     | `pending`, or `open` (unfunded `permit` + `trigger`) | Closes immediately as `cancelled`. |
     | `open` (funds in the deposit address) | Stays `open` while the deposit address reverses the unswept funds to `refundTo` (tracked in `returnedAmount.reversedAmount`), then closes as `cancelled` once the reversal succeeds. |
     | `processing` with no pull, fill, refund, or reversal running | Stops new fill attempts, stays `processing` until all returns finish (refunding swept chunks and reversing unswept deposit-address funds), then closes as `cancelled`. |
-    | Pull, fill (including partial fill), refund, or reversal of order funds running; `requires_action`; past `expiresAt`; or already `filled`/`expired` | Returns `409 ORDER_NOT_CANCELLABLE`. Retry once the in-flight movement completes. |
-    | Already `cancelled` | Returns `409 ORDER_ALREADY_CANCELLED`. You cannot upgrade a soft cancel to an onchain cancel later, so choose the mode on the first call. |
+    | Pull, fill (including partial fill), refund, or reversal of order funds running; `requires_action`; past `expiresAt`; or already `filled`/`expired` | Returns `409 ORDER_NOT_CANCELLABLE`. If a movement is running, retry once it completes. |
+    | Already `cancelled`, or an accepted cancel is waiting for its refund or reversal | Returns `409 ORDER_ALREADY_CANCELLED`. You cannot upgrade a soft cancel to an onchain cancel later, so choose the mode on the first call. |
   </Step>
   <Step title="Optimize">
     ### Reliability and tracking
