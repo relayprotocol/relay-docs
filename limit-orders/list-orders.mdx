@@ -1,11 +1,17 @@
 ---
 title: "List Orders"
-description: "Filter, sort, and page your app's limit orders, or read one order by id."
+description: "Filter, sort, and page your app's limit orders, or read one order by ID."
 openapi: "/limit-orders/orders-openapi.json GET /orders"
 playground: "simple"
 hidden: true
 ---
 
-**`orderId`** matches the order's **`id`** rather than a protocol order ID. Queries by **`orderId`** always return each order's current state, while other list queries can lag slightly behind writes.
+import LimitOrdersClosedBeta from "/snippets/LimitOrdersClosedBeta.mdx";
 
-Queries that exceed the 3-second time budget return `400 QUERY_TIMEOUT` instead of a partial page. Narrow the query by filtering on **`user`**, **`status`**, a chain, or a time range.
+<LimitOrdersClosedBeta />
+
+**`orderId`** matches the order's **`id`**, not a protocol order ID. Queries by **`orderId`** always return each order's current state, whereas other list queries can lag slightly behind writes.
+
+When a query includes **`originChainId`** or **`destinationChainId`**, the API ignores **`chainId`**.
+
+A query that exceeds the 3-second time budget returns `400 QUERY_TIMEOUT` instead of a partial page. Narrow the query by filtering on **`user`**, **`status`**, a chain, or a time range.
