@@ -6,8 +6,14 @@ playground: "simple"
 hidden: true
 ---
 
-Returns the history of one order in pages, oldest entry first, always reflecting current state. Each entry has an **`id`** that matches the entry **`id`** sent by the [`order.updated` webhook](/limit-orders/webhook).
+import LimitOrdersClosedBeta from "/snippets/LimitOrdersClosedBeta.mdx";
 
-Pass an entry's **`id`** as **`continuation`** to read only the entries after it. To read every entry, start without **`continuation`** and pass each page's `continuation` to get the next page.
+<LimitOrdersClosedBeta />
 
-An **`id`** from an `order.updated` webhook also works, but webhooks can arrive late or out of order, so starting from one skips any earlier entry you missed. To catch up, continue from the last history page you read, or start from the beginning.
+This endpoint returns the history of one order in pages, oldest entry first, and always reflects the current state. A page holds up to 50 entries (**`limit`**, default 20). See [History entry](/limit-orders/webhook#history-entry) for the fields of each entry type.
+
+To read the full history, start without **`continuation`** and pass each page's **`continuation`** to get the next page. The response omits **`continuation`** on the last page.
+
+To catch up later, save the **`id`** of the last entry you read, `entries[entries.length - 1].id`, and pass it as **`continuation`**. Do not save the response's **`continuation`**, because it is absent on the last page. If the page has no entries, keep the **`id`** you already saved.
+
+An entry **`id`** from an [`order.updated` webhook](/limit-orders/webhook) also works as **`continuation`**. Webhooks can arrive late or out of order, so a page that starts from one skips any earlier entry you missed.

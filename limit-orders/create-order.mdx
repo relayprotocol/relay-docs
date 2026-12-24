@@ -6,8 +6,13 @@ playground: "simple"
 hidden: true
 ---
 
-This endpoint validates and prices the order, returning it in the `pending` state along with a non-null `depositAddress` object and the steps required by its funding method. Nothing happens onchain at creation.
+import LimitOrdersClosedBeta from "/snippets/LimitOrdersClosedBeta.mdx";
 
-For permit-funded orders, **`steps`** includes `approve` (if the user's wallet has not already approved Permit2 for the token) and `authorize`, and the order becomes `open` once you submit the signature. For transfer-funded orders, **`steps`** includes `transfer`, `orderHash` is `null`, and the order becomes `open` once the funds arrive in the order's deposit address.
+<LimitOrdersClosedBeta />
 
-Blocked origin or destination currencies return `400 UNSUPPORTED_CURRENCY`. Wallets blocked by compliance screening return `400 BLOCKED_WALLET_ADDRESS`. Balance checks (`400 INSUFFICIENT_FUNDS`) run only for permit-funded orders.
+This endpoint validates and prices the order. It returns the order as `pending`, with a **`depositAddress`** object and the steps that its funding method requires. Nothing happens onchain at creation.
+
+- **Permit-funded orders:** **`steps`** includes `authorize`, and also `approve` if the user's wallet has not approved Permit2 for the token. The order becomes `open` when you submit the signature.
+- **Transfer-funded orders:** **`steps`** includes `transfer`, and **`orderHash`** is `null`. The order becomes `open` when the funds arrive in the order's deposit address.
+
+For every error code and the rule behind it, see [Errors](/limit-orders/api-reference#errors).

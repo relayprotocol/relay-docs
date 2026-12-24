@@ -6,6 +6,17 @@ playground: "simple"
 hidden: true
 ---
 
-A soft cancel (`{}`) stops new fills with no gas cost and deletes any stored Permit2 signature. Passing `{"onchain": true}` also returns a `cancel` transaction step to burn the Permit2 nonce onchain while the permit is still valid and unused. For transfer-funded orders, `onchain: true` returns `400 INVALID_REQUEST_PARAMS` because there is no permit to invalidate.
+import LimitOrdersClosedBeta from "/snippets/LimitOrdersClosedBeta.mdx";
 
-Cancels return `409 ORDER_NOT_CANCELLABLE` while a pull, any fill (including a partial fill), a refund, or a reversal of the order's funds is running, while the order is in `requires_action`, or after **`expiresAt`**. Once a cancel is accepted, repeating it returns `409 ORDER_ALREADY_CANCELLED`, including while the order waits for its refund or reversal.
+<LimitOrdersClosedBeta />
+
+A soft cancel (`{}`) stops new fills with no gas cost and deletes any stored Permit2 signature. An onchain cancel (`{"onchain": true}`) also returns a `cancel` transaction step that burns the Permit2 nonce, if the permit is still valid and unused. On a transfer-funded order, `onchain: true` returns `400 INVALID_REQUEST_PARAMS` because there is no permit to invalidate.
+
+The API returns `409 ORDER_NOT_CANCELLABLE` in these cases:
+
+- A pull, a fill (including a partial fill), a refund, or a reversal of the order's funds is running.
+- The order is in `requires_action`.
+- **`expiresAt`** has passed.
+- The order already closed as `filled` or `expired`.
+
+After the API accepts a cancel, repeating it returns `409 ORDER_ALREADY_CANCELLED`, including during the wait for a refund or reversal.

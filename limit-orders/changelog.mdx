@@ -5,27 +5,32 @@ description: "Dated updates to the unlisted Limit Orders API docs and OpenAPI co
 hidden: true
 ---
 
-<Warning>
-**Closed beta.** Limit orders are available to invited integrators only. Entries below describe changes to the target Orders API contract; some fields and endpoints may not be live on `https://api.relay.link` yet and may change before general availability.
-</Warning>
+import LimitOrdersClosedBeta from "/snippets/LimitOrdersClosedBeta.mdx";
+
+<LimitOrdersClosedBeta />
 
 <Update label="2026-12-23" tags={["API", "OpenAPI", "Webhooks"]}>
 
 ### Added
 
-- **Order history endpoint:** Added [`GET /orders/{orderId}/history`](/limit-orders/order-history) (oldest-first paging, always current state). Pass an entry's opaque `id`, from a previous page or an `order.updated` webhook, as `continuation` to read the entries after it.
-- **Required actions and cancel reasons:** Added `requiredAction: "recovery"` (user withdrawal of a claimed swept chunk from the Relay Protocol Hub) and `cancellationReason` values `blocked_wallet` and `currency_blocked`.
-- **Price-check history and reason:** Added `price_check` history entries (emitted on the first check, on each `reason` change, and when the price enters the 10%, 5%, and 1% bands) and price-check reason `price_impact_above_max` (clarifying that a price check with a `reason` does not change order status). Specified `maxPriceImpact` in basis points (`0` to `10000`), with Relay defaults for stop orders and OCO stop sides when omitted.
+- **Order history endpoint:** Added [`GET /orders/{orderId}/history`](/limit-orders/order-history) with oldest-first pages of up to 50 entries. Pass an entry's opaque `id` as `continuation` to read the entries after it.
+- **Required actions and cancel reasons:** Added `requiredAction: "recovery"` (the depositor signs a withdrawal of claimed funds from the Relay Protocol Hub to an address of their choice) and `cancellationReason` values `blocked_wallet` and `currency_blocked`.
+- **Price-check history and reason:** Added `price_check` history entries (emitted on the first check, on each `reason` change, and when the price enters the 10%, 5%, and 1% bands) and price-check reason `price_impact_above_max`. Specified `maxPriceImpact` in basis points (`0` to `10000`), with [defaults](/limit-orders/api-reference#default-price-impact) for stop orders and OCO stop sides that bound fills against the price at creation.
+- **Funding rules:** Documented [early pulls, transfer rules](/limit-orders/api-reference#funding), and the tokens that a deposit address cannot reverse automatically (native currencies and Solana Token-2022 tokens with transfer hooks).
+- **Fees and recovery deadline:** Documented that `order.fees` is an [estimate](/limit-orders/api-reference#fees), and that the [recovery deadline](/limit-orders/api-reference#returns) of a swept chunk is the order's `expiresAt` instead of 7 days.
 - **Creation refusals:** Documented `400 BLOCKED_WALLET_ADDRESS`, blocked currencies under `400 UNSUPPORTED_CURRENCY`, Solana spending without `fundingMethod: "transfer"` under `400 UNSUPPORTED_ROUTE`, and `400 INVALID_REQUEST_PARAMS` for OCO buys or an OCO `stopPrice` not below `limitPrice`.
 
 ### Changed
 
+- **Currencies:** Buy targets no longer have to be in `solverCurrencies`. Sells also accept supported Solana tokens with `fundingMethod: "transfer"`.
+- **Signature in the body:** `POST /orders/{orderId}/signature` takes the signature in the JSON body as `{"signature": "0x..."}`. The `signature` query parameter remains as a compatibility fallback.
+- **Schema types:** `limitPrice` is `null` on stop orders. Order schemas now list their required fields, chain IDs and `decimals` are integers, and timestamps use `date-time`. Removed error responses that `GET /orders` and the cancel endpoint never return.
 - **Shared amount objects and `returnedAmount`:** Converted `fundedAmount`, `filledAmount`, and return amounts to Relay's shared amount object (`currency`, `amount`, `amountFormatted`, `amountUsd`, `minimumAmount`, matching `/requests/v3`). Renamed `withdrawnAmount` to `recoveredAmount`, and changed `returnedAmount` into an object `{ refundedAmount, reversedAmount, recoveredAmount, amountUsd }` (removing top-level `refundedAmount`, `reversedAmount`, and `withdrawnAmount` strings).
-- **Unified deposit address and transfers:** Every order now routes through a dedicated deposit address and returns a non-null `depositAddress` object (removing the single-fill `permit` + `trigger` exception). Renamed the transfer step ID from `deposit` to `transfer` and `orderHash` can now be `null` (on transfer orders). Transfer funding now scales the order to the arrived amount if it differs from `amount`, and any later transfer reverses immediately.
+- **Unified deposit address and transfers:** Every order now routes through a dedicated deposit address and returns a non-null `depositAddress` object (removing the single-fill `permit` + `trigger` exception). Renamed the transfer step ID from `deposit` to `transfer` and `orderHash` can now be `null` (on transfer orders). Transfer funding now scales the order to the arrived amount if it differs from `amount`, and the deposit address reverses a later transfer.
 - **Required action rename:** Renamed `requiredAction: "manual_recovery"` to `manual_refund`.
-- **Cancel rules and lifecycle:** `POST /orders/{orderId}/cancel` now returns `409 ORDER_NOT_CANCELLABLE` while a pull, any fill (including partial fills), refund, or reversal of order funds is running, in `requires_action`, or after `expiresAt` (removing the active-fill warning behavior). Passing `onchain: true` on a transfer-funded order returns `400 INVALID_REQUEST_PARAMS`. Orders cancelled or expired before their first trigger attempt with funds in the deposit address stay `open` until reversal succeeds. Relay-initiated closes before `expiresAt` (other than fills) close as `cancelled` rather than `expired`. Failed fills retry until filled, cancelled, or `expiresAt` (removed the pre-expiry forced-refund note). Fills running at `expiresAt` can finish, orders leaving only an uneconomic remainder close as `filled` (including after `expiresAt`), and solver refunds of swept chunks return the full chunk without deducting gas.
-- **Webhooks (`order.updated`):** Replaced `claim` and `withdrawal` history types with `recovery`. Movement entries now include `amount` (shared amount shape); `funding` and `reversal` entries include `txHash` and optional `recordId`. Orders that expire while `pending` now write a closing `status` entry and send `order.updated`.
-- **Stop and OCO behavior:** Stop orders now support `allowPartialFills: true` bounded by `maxPriceImpact`. On OCO orders, a first fill (including a partial fill) ends the other side, while both sides stay live if the first fill fails.
+- **Cancel rules and lifecycle:** `POST /orders/{orderId}/cancel` now returns `409 ORDER_NOT_CANCELLABLE` when a pull, any fill (including partial fills), refund, or reversal of order funds is running, in `requires_action`, after `expiresAt`, or when the order already closed as `filled` or `expired` (removing the active-fill warning behavior). Passing `onchain: true` on a transfer-funded order returns `400 INVALID_REQUEST_PARAMS`. Orders cancelled or expired before their first trigger attempt with funds in the deposit address stay `open` until reversal succeeds. Relay-initiated closes before `expiresAt` (other than fills) close as `cancelled` rather than `expired`. Failed fills retry until filled, cancelled, or `expiresAt` (removed the pre-expiry forced-refund note). Fills running at `expiresAt` can finish, orders leaving only an uneconomic remainder close as `filled` (including after `expiresAt`), and solver refunds of swept chunks return the full chunk without deducting gas.
+- **Webhooks (`order.updated`):** Replaced `claim` and `withdrawal` history types with `recovery`. Movement entries now include `amount` (shared amount shape); `funding` and `reversal` entries include `txHash` and optional `recordId`. Orders that expire in `pending` now write a closing `status` entry and send `order.updated`.
+- **Stop and OCO behavior:** Stop orders now support `allowPartialFills: true` bounded by `maxPriceImpact`. On OCO orders, a first fill (including a partial fill) ends the other side. Both sides stay live if the first fill fails, and a failed stop side does not sell at market price after the price recovers above `stopPrice`.
 - **List queries:** Documented that `GET /orders` ignores `chainId` when `originChainId` or `destinationChainId` is set, and clarified that `400 INSUFFICIENT_FUNDS` at creation applies only to permit-funded orders.
 
 </Update>
@@ -35,7 +40,7 @@ hidden: true
 ### Added
 
 - **List filtering, sorting, and limits:** Documented `GET /orders` `limitPriceMin` and `limitPriceMax` range filters, `sortBy` values (`createdAt`, `updatedAt`, `expiresAt`, `limitPrice`), grouped `filters` syntax, `limit` up to 100 (default 20), and `400 QUERY_TIMEOUT` (3-second budget; never returns a partial page).
-- **Read consistency and tx lookup:** Clarified that queries with `orderId` always return current state while other list queries can lag slightly, and documented `requestId` lookup via `GET /requests/v3`.
+- **Read consistency and tx lookup:** Clarified that queries with `orderId` always return the current state, whereas other list queries can lag slightly, and documented `requestId` lookup via `GET /requests/v3`.
 
 </Update>
 

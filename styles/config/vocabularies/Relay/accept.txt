@@ -169,6 +169,7 @@ indicativeQuote
 minimumAmount
 recoveredAmount
 returnedAmount
+stopPrice
 useQuote
 useRequests
 ^API$
