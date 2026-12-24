@@ -363,7 +363,7 @@ Statuses only move forward, and an order skips each status that does not apply. 
 
     A cancelled or expired order can have filled in part, so read **`filledAmount`** for what the recipient received and **`returnedAmount`** for what went back to the user. See [Amounts](/limit-orders/api-reference#amounts) for each field.
 
-    To find an order from a transaction hash, call [`GET /requests/v3`](/references/api/get-requests) with **`depositTxHash`**, **`fillTxHash`**, or **`refundTxHash`**. Pass the request ID to `getOrders({ requestId })`. Funding transfers and reversals have no Relay request, so look for their **`txHash`** in the order's history.
+    To find an order from a transaction hash, call [`GET /requests/v3`](/references/api/get-requests) with **`depositTxHash`**, **`fillTxHash`**, or **`refundTxHash`**. Add `includePendingRequests=true` to find a fill that is still in progress. Pass the request ID to `getOrders({ requestId })`. Funding transfers and reversals have no Relay request, so look for their **`txHash`** in the order's history.
 
     ### Cancel an order
 
@@ -403,7 +403,8 @@ Statuses only move forward, and an order skips each status that does not apply. 
     | `pending`, or `open` with no funds in the deposit address | Closes immediately as `cancelled`. |
     | `open` with funds in the deposit address | Stays `open` until the deposit address reverses the funds, then closes as `cancelled`. |
     | `processing` with no pull, fill, refund, or reversal running | Stops new fills, stays `processing` until all returns finish, then closes as `cancelled`. |
-    | A pull, fill, refund, or reversal is running | Returns `409 ORDER_NOT_CANCELLABLE`. Retry when the movement completes. |
+    | A pull, fill, refund, or reversal is running, with no accepted cancel | Returns `409 ORDER_NOT_CANCELLABLE`. Retry when the movement completes. |
+    | A cancel was already accepted, even if its refund or reversal is running | Returns `409 ORDER_ALREADY_CANCELLED`. Treat it as success. |
 
     You cannot upgrade a soft cancel to an onchain cancel, so choose the mode on the first call. See [Cancel an Order](/limit-orders/cancel-order) for every refusal.
   </Step>
