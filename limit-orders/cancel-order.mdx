@@ -19,4 +19,6 @@ The API returns `409 ORDER_NOT_CANCELLABLE` in these cases:
 - **`expiresAt`** has passed.
 - The order already closed as `filled` or `expired`.
 
+After funding, solvers enforce the cancel. The deposit address still accepts sweeps at the limit price until **`expiresAt`**, and only solvers can start the reversal of its funds. See [Returns](/limit-orders/api-reference#returns).
+
 After the API accepts a cancel, repeating it returns `409 ORDER_ALREADY_CANCELLED`, including during the wait for a refund or reversal.

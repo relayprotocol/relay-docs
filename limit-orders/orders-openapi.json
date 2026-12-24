@@ -43,7 +43,7 @@
                       "stop",
                       "oco"
                     ],
-                    "description": "`limit` fills at the limit price or better. `stop` buys or sells at the market price when the price reaches `stopPrice`. `oco` has a limit side and a stop side on one amount; at launch, only a sell that pairs a take profit with a stop loss."
+                    "description": "`limit` fills at the limit price or better. `stop` buys or sells at the market price when an executable quote's all-in price reaches `stopPrice`. `oco` has a limit side and a stop side on one amount; at launch, only a sell that pairs a take profit with a stop loss."
                   },
                   "user": {
                     "type": "string",
@@ -55,7 +55,7 @@
                   },
                   "refundTo": {
                     "type": "string",
-                    "description": "Receives refunds and reversals on the origin chain; defaults to user. Can't change after create"
+                    "description": "Receives refunds and reversals on the origin chain; defaults to user. Cannot change after create"
                   },
                   "side": {
                     "type": "string",
@@ -86,12 +86,12 @@
                   "limitPrice": {
                     "type": "string",
                     "pattern": "^(?=.*[1-9])[0-9]+(\\.[0-9]{1,18})?$",
-                    "description": "Price of 1 unit of the target in the stablecoin, all-in. Sell: minimum net proceeds per unit. Buy: maximum total cost per unit. Required on `limit` and `oco` orders"
+                    "description": "Price of 1 whole unit of the target in the stablecoin. A limit fill starts when an executable quote's all-in price reaches it. Sell: minimum net proceeds per whole unit. Buy: maximum total cost per whole unit. Required on `limit` and `oco` orders; omit on `stop` orders"
                   },
                   "stopPrice": {
                     "type": "string",
                     "pattern": "^(?=.*[1-9])[0-9]+(\\.[0-9]{1,18})?$",
-                    "description": "Price of 1 unit of the target in the stablecoin, all-in, at which a stop order starts. Required on `stop` and `oco` orders"
+                    "description": "Price of 1 whole unit of the target in the stablecoin. A stop fill starts when an executable quote's all-in price reaches it. Required on `stop` and `oco` orders; omit on `limit` orders"
                   },
                   "amount": {
                     "type": "string",
@@ -118,7 +118,7 @@
                       "trigger",
                       "create"
                     ],
-                    "description": "`trigger`: the Relay platform submits the permit when the order is about to fill. `create`: the funds move right after the user signs or sends them. Defaults to `trigger` with a permit and `create` with a transfer. A transfer can't use `trigger`."
+                    "description": "`trigger`: the Relay platform submits the permit when the order is about to fill. `create`: the funds move right after the user signs or sends them. Defaults to `trigger` with a permit and `create` with a transfer. A transfer cannot use `trigger`."
                   },
                   "allowPartialFills": {
                     "type": "boolean",
@@ -129,7 +129,7 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 10000,
-                    "description": "The largest price impact that a fill can have, in basis points. A fill above it doesn't start: the order's status doesn't change, and the Relay platform checks again. When omitted on a `stop` order or the stop side of an `oco` order, Relay sets it. For majors and tokenized assets, the value is `(|creationPrice - stopPrice| / creationPrice) * 10000 + 1000`. For any other target, it is `10000`. This default bounds the fill against the price at creation, not the market price at the fill"
+                    "description": "The largest price impact that a fill can have, in basis points. A fill above it does not start: the order's status does not change, and the Relay platform checks again. When omitted on a `stop` order or the stop side of an `oco` order, Relay sets it. For majors and tokenized assets, the value is `min(10000, (|creationPrice - stopPrice| / creationPrice) * 10000 + 1000)`, rounded to an integer. For any other target, it is `10000`. This default bounds the fill against the price at creation, not the market price at the fill"
                   },
                   "appFees": {
                     "type": "array",
@@ -182,7 +182,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 128,
-                    "description": "The integrator's own id for the order; an integrator can use each id once"
+                    "description": "Your app's own id for the order; an app can use each id once"
                   }
                 }
               }
@@ -209,12 +209,12 @@
             "in": "header",
             "name": "Idempotency-Key",
             "required": false,
-            "description": "Makes a retried create safe: the same key and body return the first order, the same key with another body is rejected. Scoped to the integrator"
+            "description": "Makes a retried create safe: the same key and body return the first order, the same key with another body is rejected. Scoped to the app"
           }
         ],
         "responses": {
           "200": {
-            "description": "Default Response",
+            "description": "The created order and its steps",
             "content": {
               "application/json": {
                 "schema": {
@@ -232,7 +232,7 @@
             }
           },
           "400": {
-            "description": "Default Response",
+            "description": "Invalid request",
             "content": {
               "application/json": {
                 "schema": {
@@ -273,69 +273,27 @@
             }
           },
           "401": {
-            "description": "Default Response",
+            "description": "Missing or invalid API key",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "message"
-                  ],
-                  "properties": {
-                    "message": {
-                      "type": "string"
-                    },
-                    "errorCode": {
-                      "type": "string",
-                      "enum": [
-                        "UNAUTHORIZED"
-                      ]
-                    },
-                    "errorData": {
-                      "description": "Details of the error, when it has any"
-                    },
-                    "requestId": {
-                      "type": "string",
-                      "description": "The request the failed call ran under, when it had one"
-                    }
-                  }
+                  "$ref": "#/components/schemas/UnauthorizedError"
                 }
               }
             }
           },
           "403": {
-            "description": "Default Response",
+            "description": "Limit orders are not enabled for the API key's app",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "message"
-                  ],
-                  "properties": {
-                    "message": {
-                      "type": "string"
-                    },
-                    "errorCode": {
-                      "type": "string",
-                      "enum": [
-                        "FORBIDDEN"
-                      ]
-                    },
-                    "errorData": {
-                      "description": "Details of the error, when it has any"
-                    },
-                    "requestId": {
-                      "type": "string",
-                      "description": "The request the failed call ran under, when it had one"
-                    }
-                  }
+                  "$ref": "#/components/schemas/ForbiddenError"
                 }
               }
             }
           },
           "409": {
-            "description": "Default Response",
+            "description": "Conflict with an existing order or the current state of the order",
             "content": {
               "application/json": {
                 "schema": {
@@ -367,7 +325,7 @@
             }
           },
           "429": {
-            "description": "Default Response",
+            "description": "Rate limit exceeded",
             "content": {
               "application/json": {
                 "schema": {
@@ -377,32 +335,11 @@
             }
           },
           "500": {
-            "description": "Default Response",
+            "description": "Unexpected server error",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "message"
-                  ],
-                  "properties": {
-                    "message": {
-                      "type": "string"
-                    },
-                    "errorCode": {
-                      "type": "string",
-                      "enum": [
-                        "UNKNOWN_ERROR"
-                      ]
-                    },
-                    "errorData": {
-                      "description": "Details of the error, when it has any"
-                    },
-                    "requestId": {
-                      "type": "string",
-                      "description": "The request the failed call ran under, when it had one"
-                    }
-                  }
+                  "$ref": "#/components/schemas/ServerError"
                 }
               }
             }
@@ -555,7 +492,7 @@
             "in": "query",
             "name": "limitPriceMin",
             "required": false,
-            "description": "Orders whose `limitPrice` is at least this, in USD per unit of the target. Pair it with a currency filter: prices of different targets do not compare"
+            "description": "Orders whose `limitPrice` is at least this, in USD per whole unit of the target. Pair it with a currency filter: prices of different targets do not compare"
           },
           {
             "schema": {
@@ -565,11 +502,12 @@
             "in": "query",
             "name": "limitPriceMax",
             "required": false,
-            "description": "Orders whose `limitPrice` is at most this, in USD per unit of the target"
+            "description": "Orders whose `limitPrice` is at most this, in USD per whole unit of the target"
           },
           {
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 4096
             },
             "in": "query",
             "name": "filters",
@@ -598,7 +536,7 @@
           },
           {
             "schema": {
-              "type": "number"
+              "type": "integer"
             },
             "in": "query",
             "name": "startTimestamp",
@@ -607,7 +545,7 @@
           },
           {
             "schema": {
-              "type": "number"
+              "type": "integer"
             },
             "in": "query",
             "name": "endTimestamp",
@@ -655,7 +593,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Default Response",
+            "description": "One page of orders",
             "content": {
               "application/json": {
                 "schema": {
@@ -695,27 +633,49 @@
             }
           },
           "400": {
-            "description": "Default Response",
+            "description": "Invalid request",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string",
+                      "enum": [
+                        "INVALID_REQUEST_PARAMS",
+                        "QUERY_TIMEOUT"
+                      ]
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
                 }
               }
             }
           },
           "401": {
-            "description": "Default Response",
+            "description": "Missing or invalid API key",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/UnauthorizedError"
                 }
               }
             }
           },
           "429": {
-            "description": "Default Response",
+            "description": "Rate limit exceeded",
             "content": {
               "application/json": {
                 "schema": {
@@ -725,11 +685,11 @@
             }
           },
           "500": {
-            "description": "Default Response",
+            "description": "Unexpected server error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ServerError"
                 }
               }
             }
@@ -787,7 +747,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Default Response",
+            "description": "The signed order",
             "content": {
               "application/json": {
                 "schema": {
@@ -805,57 +765,103 @@
             }
           },
           "400": {
-            "description": "Default Response",
+            "description": "Invalid request",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string",
+                      "enum": [
+                        "INVALID_REQUEST_PARAMS",
+                        "MAX_OPEN_ORDERS_REACHED",
+                        "MAX_OPEN_ORDER_PAIRS_REACHED",
+                        "INVALID_SIGNATURE"
+                      ]
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
                 }
               }
             }
           },
           "401": {
-            "description": "Default Response",
+            "description": "Missing or invalid API key",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/UnauthorizedError"
                 }
               }
             }
           },
           "403": {
-            "description": "Default Response",
+            "description": "Limit orders are not enabled for the API key's app",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ForbiddenError"
                 }
               }
             }
           },
           "404": {
-            "description": "Default Response",
+            "description": "Order not found in your app",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/NotFoundError"
                 }
               }
             }
           },
           "409": {
-            "description": "Default Response",
+            "description": "Conflict with an existing order or the current state of the order",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string",
+                      "enum": [
+                        "ORDER_ALREADY_SIGNED",
+                        "ORDER_NOT_PENDING"
+                      ]
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
                 }
               }
             }
           },
           "429": {
-            "description": "Default Response",
+            "description": "Rate limit exceeded",
             "content": {
               "application/json": {
                 "schema": {
@@ -865,11 +871,11 @@
             }
           },
           "500": {
-            "description": "Default Response",
+            "description": "Unexpected server error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ServerError"
                 }
               }
             }
@@ -922,7 +928,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Default Response",
+            "description": "One page of history entries",
             "content": {
               "application/json": {
                 "schema": {
@@ -948,37 +954,58 @@
             }
           },
           "400": {
-            "description": "Default Response",
+            "description": "Invalid request",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "errorCode": {
+                      "type": "string",
+                      "enum": [
+                        "INVALID_REQUEST_PARAMS"
+                      ]
+                    },
+                    "errorData": {
+                      "description": "Details of the error, when it has any"
+                    },
+                    "requestId": {
+                      "type": "string",
+                      "description": "The request the failed call ran under, when it had one"
+                    }
+                  }
                 }
               }
             }
           },
           "401": {
-            "description": "Default Response",
+            "description": "Missing or invalid API key",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/UnauthorizedError"
                 }
               }
             }
           },
           "404": {
-            "description": "Default Response",
+            "description": "Order not found in your app",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/NotFoundError"
                 }
               }
             }
           },
           "429": {
-            "description": "Default Response",
+            "description": "Rate limit exceeded",
             "content": {
               "application/json": {
                 "schema": {
@@ -988,11 +1015,11 @@
             }
           },
           "500": {
-            "description": "Default Response",
+            "description": "Unexpected server error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ServerError"
                 }
               }
             }
@@ -1042,7 +1069,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Default Response",
+            "description": "The order after the cancel was accepted",
             "content": {
               "application/json": {
                 "schema": {
@@ -1060,7 +1087,7 @@
             }
           },
           "400": {
-            "description": "Default Response",
+            "description": "Invalid request",
             "content": {
               "application/json": {
                 "schema": {
@@ -1074,6 +1101,9 @@
                     },
                     "errorCode": {
                       "type": "string",
+                      "enum": [
+                        "INVALID_REQUEST_PARAMS"
+                      ],
                       "description": "`INVALID_REQUEST_PARAMS` when `onchain` is `true` on an order that a transfer funds"
                     },
                     "errorData": {
@@ -1089,27 +1119,27 @@
             }
           },
           "401": {
-            "description": "Default Response",
+            "description": "Missing or invalid API key",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/UnauthorizedError"
                 }
               }
             }
           },
           "404": {
-            "description": "Default Response",
+            "description": "Order not found in your app",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/NotFoundError"
                 }
               }
             }
           },
           "409": {
-            "description": "Default Response",
+            "description": "Conflict with an existing order or the current state of the order",
             "content": {
               "application/json": {
                 "schema": {
@@ -1123,6 +1153,10 @@
                     },
                     "errorCode": {
                       "type": "string",
+                      "enum": [
+                        "ORDER_ALREADY_CANCELLED",
+                        "ORDER_NOT_CANCELLABLE"
+                      ],
                       "description": "`ORDER_NOT_CANCELLABLE` while a pull, a fill (including a partial fill), a refund, or a reversal of the order's funds is running, while the order is in `requires_action`, after `expiresAt`, or when the order already closed as `filled` or `expired`. `ORDER_ALREADY_CANCELLED` takes precedence after a cancel is accepted, including while the order waits for its refund or reversal"
                     },
                     "errorData": {
@@ -1138,7 +1172,7 @@
             }
           },
           "429": {
-            "description": "Default Response",
+            "description": "Rate limit exceeded",
             "content": {
               "application/json": {
                 "schema": {
@@ -1148,11 +1182,11 @@
             }
           },
           "500": {
-            "description": "Default Response",
+            "description": "Unexpected server error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ServerError"
                 }
               }
             }
@@ -1209,7 +1243,7 @@
           "clientOrderId": {
             "type": "string",
             "nullable": true,
-            "description": "The id the integrator gave the order at create; null when it gave none"
+            "description": "The id the app gave the order at create; null when it gave none"
           },
           "orderHash": {
             "type": "string",
@@ -1223,7 +1257,7 @@
               "stop",
               "oco"
             ],
-            "description": "`limit` fills at the limit price or better. `stop` buys or sells at the market price when the price reaches `stopPrice`. `oco` has a limit side and a stop side on one amount; at launch, only a sell that pairs a take profit with a stop loss."
+            "description": "`limit` fills at the limit price or better. `stop` buys or sells at the market price when an executable quote's all-in price reaches `stopPrice`. `oco` has a limit side and a stop side on one amount; at launch, only a sell that pairs a take profit with a stop loss."
           },
           "status": {
             "type": "string",
@@ -1234,7 +1268,7 @@
               "requires_action",
               "closed"
             ],
-            "description": "`pending` until the user signs the permit or the transfer arrives. `open` when the funds are committed. `processing` from the Relay platform's first attempt to trigger the order. `requires_action` when the order starts no new fills and can't close until Relay or the user acts. `closed` when the order ended. A status never moves back, and an order skips each status that doesn't apply"
+            "description": "`pending` until the user signs the permit or the transfer arrives. `open` when the user has signed the permit or the transfer has arrived in the deposit address (on `permit` + `trigger` orders, funds stay in the user's wallet until pulled). `processing` from the Relay platform's first attempt to trigger the order. `requires_action` when the order starts no new fills and cannot close until Relay or the user acts. `closed` when the order ended. A status never moves back, and an order skips each status that does not apply"
           },
           "outcome": {
             "type": "string",
@@ -1261,14 +1295,8 @@
           },
           "requiredAction": {
             "type": "string",
-            "enum": [
-              "compliance_review",
-              "manual_refund",
-              "recovery",
-              null
-            ],
             "nullable": true,
-            "description": "What Relay or the user has to do before the order can close. `compliance_review`: a wallet check stopped the order, and Relay reviews it. `manual_refund`: a solver refund or a deposit address reversal failed and no automated step is left, so a Relay operator sends the refund. `recovery`: the depositor signs a withdrawal of the claimed funds from the Relay Protocol Hub to an address of their choice. Null unless the status is `requires_action`"
+            "description": "What Relay or the user has to do before the order can close. Known values are `compliance_review`, `manual_refund`, and `recovery`; Relay can add values, so accept others. `compliance_review`: a compliance screen blocked a wallet after funding, and Relay reviews the order. `manual_refund`: a solver refund or a deposit address reversal failed and no automated step is left, so a Relay operator triggers the return manually. `recovery`: the depositor signs a withdrawal of the claimed funds from the Relay Protocol Hub to an address of their choice. The value can change from `compliance_review` to `recovery` while the status stays `requires_action`. Null unless the status is `requires_action`"
           },
           "user": {
             "type": "string"
@@ -1289,12 +1317,12 @@
           "limitPrice": {
             "type": "string",
             "nullable": true,
-            "description": "Price of 1 unit of the target in the stablecoin, all-in; `null` on a `stop` order"
+            "description": "Price of 1 whole unit of the target in the stablecoin, all-in; `null` on a `stop` order"
           },
           "stopPrice": {
             "type": "string",
             "nullable": true,
-            "description": "Price of 1 unit of the target in the stablecoin, all-in, at which the stop side starts; `null` on a `limit` order"
+            "description": "Price of 1 whole unit of the target in the stablecoin. The stop side starts when an executable quote's all-in price reaches it; `null` on a `limit` order"
           },
           "originChainId": {
             "type": "integer"
@@ -1311,7 +1339,8 @@
             "description": "What the recipient gets: an accepted stablecoin on a sell, the target on a buy"
           },
           "amount": {
-            "type": "string"
+            "type": "string",
+            "description": "Amount requested at creation, in base units of the origin currency. It does not change when a transfer of a different size arrives; see `fundedAmount`"
           },
           "fundingMethod": {
             "type": "string",
@@ -1336,12 +1365,16 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 10000,
-            "description": "The largest price impact that a fill can have, in basis points. A fill above it doesn't start: the order's status doesn't change, and the Relay platform checks again."
+            "description": "The largest price impact that a fill can have, in basis points. A fill above it does not start: the order's status does not change, and the Relay platform checks again."
           },
           "appFees": {
             "type": "array",
             "items": {
               "type": "object",
+              "required": [
+                "recipient",
+                "fee"
+              ],
               "properties": {
                 "recipient": {
                   "type": "string"
@@ -1468,7 +1501,7 @@
                     "$ref": "#/components/schemas/SharedAmount"
                   }
                 ],
-                "description": "Swept funds of a fill that didn't go through, which a solver refunded to `refundTo`. A refund returns the full swept chunk, with no gas deducted. In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
+                "description": "Swept funds that no fill used, which a solver refunded to `refundTo`. On a `limit` order, a refund returns the full swept chunk, with no gas deducted. In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers do not support, a stablecoin on the origin chain"
               },
               "reversedAmount": {
                 "allOf": [
@@ -1484,7 +1517,7 @@
                     "$ref": "#/components/schemas/SharedAmount"
                   }
                 ],
-                "description": "Swept funds that the depositor withdrew from the Relay Protocol Hub after a claim (a recovery). In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers don't support, a stablecoin on the origin chain"
+                "description": "Swept funds that the depositor withdrew from the Relay Protocol Hub after a claim (a recovery). In the currency that the Relay Depository Contract held for the order: usually the origin currency; on a sell of a token that solvers do not support, a stablecoin on the origin chain"
               },
               "amountUsd": {
                 "type": "string",
@@ -1606,7 +1639,7 @@
           "marketPrice": {
             "type": "string",
             "nullable": true,
-            "description": "USD per whole unit of the target currency before the relayer and app fees; null when the order could not be quoted or a fee has no USD amount"
+            "description": "USD per whole unit of the target currency before Relay's and your app fees; null when the order could not be quoted or a fee has no USD amount"
           },
           "allInPrice": {
             "type": "string",
@@ -1624,7 +1657,7 @@
               null
             ],
             "nullable": true,
-            "description": "Why the check did not start a fill: the all-in price has not reached `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason starts no fill and doesn't change the order's status, except that the Relay platform can pull the funds of a `permit` and `trigger` order slightly before the price is reached. Null when the check found nothing that stops the fill"
+            "description": "Why the check did not start a fill: the all-in price has not reached `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason starts no fill and does not change the order's status, except that the Relay platform can pull the funds of a `permit` and `trigger` order at an internal threshold before the price is reached. Null when the check found nothing that stops the fill"
           },
           "checkedAt": {
             "type": "string",
@@ -1954,7 +1987,7 @@
           "marketPrice": {
             "type": "string",
             "nullable": true,
-            "description": "USD per whole unit of the target currency before the relayer and app fees; null when the order could not be quoted or a fee has no USD amount"
+            "description": "USD per whole unit of the target currency before Relay's and your app fees; null when the order could not be quoted or a fee has no USD amount"
           },
           "allInPrice": {
             "type": "string",
@@ -1972,7 +2005,7 @@
               null
             ],
             "nullable": true,
-            "description": "Why the check did not start a fill: the all-in price has not reached `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason starts no fill and doesn't change the order's status, except that the Relay platform can pull the funds of a `permit` and `trigger` order slightly before the price is reached. Null when the check found nothing that stops the fill"
+            "description": "Why the check did not start a fill: the all-in price has not reached `limitPrice` or `stopPrice`, no route quotes the order, the user's balance or Permit2 allowance is below the order's amount, or the fill's price impact is above `maxPriceImpact`. A check with a reason starts no fill and does not change the order's status, except that the Relay platform can pull the funds of a `permit` and `trigger` order at an internal threshold before the price is reached. Null when the check found nothing that stops the fill"
           },
           "checkedAt": {
             "type": "string",
@@ -1992,6 +2025,102 @@
           },
           "errorCode": {
             "type": "string"
+          },
+          "errorData": {
+            "description": "Details of the error, when it has any"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "The request the failed call ran under, when it had one"
+          }
+        }
+      },
+      "UnauthorizedError": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "errorCode": {
+            "type": "string",
+            "enum": [
+              "UNAUTHORIZED"
+            ]
+          },
+          "errorData": {
+            "description": "Details of the error, when it has any"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "The request the failed call ran under, when it had one"
+          }
+        }
+      },
+      "ForbiddenError": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "errorCode": {
+            "type": "string",
+            "enum": [
+              "FORBIDDEN"
+            ]
+          },
+          "errorData": {
+            "description": "Details of the error, when it has any"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "The request the failed call ran under, when it had one"
+          }
+        }
+      },
+      "ServerError": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "errorCode": {
+            "type": "string",
+            "enum": [
+              "UNKNOWN_ERROR"
+            ]
+          },
+          "errorData": {
+            "description": "Details of the error, when it has any"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "The request the failed call ran under, when it had one"
+          }
+        }
+      },
+      "NotFoundError": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "errorCode": {
+            "type": "string",
+            "enum": [
+              "ORDER_NOT_FOUND"
+            ]
           },
           "errorData": {
             "description": "Details of the error, when it has any"

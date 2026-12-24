@@ -167,9 +167,12 @@ fastFill
 getQuote
 indicativeQuote
 minimumAmount
+musd
+pusd
 recoveredAmount
 returnedAmount
 stopPrice
+usdg
 useQuote
 useRequests
 ^API$

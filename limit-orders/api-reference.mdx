@@ -31,6 +31,10 @@ For push updates, the Relay platform sends status changes, fund movements, and p
 
 **Ownership.** Orders belong to the app whose key created them, not to an individual key. Any active key on that app can read and cancel them, and open orders keep running across key rotations. For another app's order, signing, cancelling, and reading history return `404 ORDER_NOT_FOUND`, and listing returns an empty list (`{ orders: [] }`).
 
+<Warning>
+**`x-api-key`** gives read and cancel authority over every order in your app, with no signature from the user's wallet. A backend proxy that browsers can reach MUST authenticate the caller's session or wallet, and enforce `order.user === session.wallet` on create, list, history, and cancel requests. See [Secure your proxy](/limit-orders/guide#secure-your-proxy).
+</Warning>
+
 ## Order values
 
 Each endpoint page documents every field of the Order object from the API spec. The tables below explain the enum values and field behaviors that the spec lists only by name.
@@ -39,8 +43,8 @@ Each endpoint page documents every field of the Order object from the API spec. 
 
 | `type` | Prices | Meaning |
 | --- | --- | --- |
-| `limit` | `limitPrice` | Buys or sells at `limitPrice` or better. A take profit is a standard limit order. |
-| `stop` | `stopPrice` | Buys or sells at market price after the market reaches `stopPrice`. A stop sell triggers when the price drops to `stopPrice`, and a stop buy triggers when the price rises to it. |
+| `limit` | `limitPrice` | Buys or sells at `limitPrice` or better, when an executable quote's all-in price reaches it. A take profit is a standard limit order. |
+| `stop` | `stopPrice` | Buys or sells at market price after an executable quote's all-in price reaches `stopPrice`. A stop sell triggers when the price drops to `stopPrice`, and a stop buy triggers when the price rises to it. |
 | `oco` | `limitPrice` and `stopPrice` | One-cancels-the-other: pairs a limit side and a stop side on a single amount. At launch, supports only sells that pair a take profit with a stop loss (`stopPrice` must be below `limitPrice`). |
 
 Any `type` can allow partial fills. See [Order configurations](/limit-orders/guide#order-configurations) for how each type fills and what happens when a fill fails.
@@ -49,10 +53,13 @@ Any `type` can allow partial fills. See [Order configurations](/limit-orders/gui
 
 **`maxPriceImpact`** limits the price impact of each fill, in basis points. When you omit it on a stop order, or on an OCO order for its stop side, Relay sets a default:
 
-- **Majors and tokenized assets:** `(|price at creation - stop price| / price at creation) * 10000 + 1000`, which is the distance from the price at creation to **`stopPrice`**, plus 10 percentage points.
+- **Majors and tokenized assets:** `min(10000, (|price at creation - stop price| / price at creation) * 10000 + 1000)`, rounded to an integer. This is the distance from the price at creation to **`stopPrice`**, plus 10 percentage points, capped at 100%.
 - **Any other token:** `10000` (100%).
 
-This default bounds each fill against the **price at creation**, not the market price at the time of the fill. For example, with a price at creation of \$3,300 and a **`stopPrice`** of \$3,000, the default is about 1,909 basis points, so a sell does not fill below about \$2,670.
+This default bounds each fill against the **price at creation**, not the market price at the time of the fill. For example, with a price at creation of \$3,300:
+
+- **Stop sell at \$3,000:** the default is about 1,909 basis points, so the order does not fill below about \$2,670.
+- **Stop buy at \$3,600:** the default is about 1,909 basis points, so the order does not fill above about \$3,930.
 
 A major is a token in the **`major`** list of [`GET /currencies/classifications`](/references/api/get-currency-classifications). A tokenized asset is a token with a **`metadata.rwa`** object in [`POST /currencies/v2`](/references/api/get-currencies-v2).
 
@@ -64,15 +71,15 @@ A major is a token in the **`major`** list of [`GET /currencies/classifications`
 | `permit` | `create` | Right after the user signs | Pre-fund the order so that fills do not wait on a permit pull. |
 | `transfer` | `create` (default for transfers) | When the user sends the transfer | The origin currency is on Solana, or the user's wallet cannot sign permits. |
 
-Every order has its own deposit address, returned in **`depositAddress`** in the shape of `/requests/v3`. Funds leave it only for a fill or as a return to the user. Transfer orders cannot use `trigger`, and their **`orderHash`** is `null`.
+Every order has its own deposit address, returned in **`depositAddress`** in the shape of `/requests/v3`. Funds leave it only as sweeps into the Relay Depository Contract or reversals to **`refundTo`**. Transfer orders cannot use `trigger`, and their **`orderHash`** is `null`.
 
 **Permit orders.** Permit2 moves the full **`amount`** into the deposit address in one pull, and each fill sweeps its part from there. A pull does not reserve funds beforehand, so the user can spend them. If the balance is too low at pull time, the order waits while the Relay platform keeps checking.
 
-**Early pulls.** The Relay platform chooses when to submit the permit of a `permit` + `trigger` order, and can pull slightly before the price reaches **`limitPrice`**. The funds then move into the deposit address and the order becomes `processing`, although **`latestPriceCheck.reason`** is still `price_not_reached`.
+**Early pulls.** The Relay platform chooses when to submit the permit of a `permit` + `trigger` order, and can pull at an internal threshold before the price reaches **`limitPrice`** or **`stopPrice`**. The funds then move into the deposit address and the order becomes `processing`, although **`latestPriceCheck.reason`** is still `price_not_reached`.
 
 **Transfer orders.** These rules apply to each transfer:
 
-- The order scales to the amount that arrives, which can differ from **`amount`**.
+- The order scales to the amount that arrives, in **`order.fundedAmount`**. **`order.amount`** stays the amount requested at creation.
 - The user sends the transfer from their own wallet. Do not fund an order with a direct withdrawal from a centralized exchange.
 - Relay screens the sender before the first sweep.
 - The deposit address reverses a later transfer, a transfer after the order closes, or any other supported token. These reversals have no history entry or webhook, and do not count in **`returnedAmount.reversedAmount`**.
@@ -144,11 +151,13 @@ The cause that ended the order sets **`outcome`** and **`cancellationReason`**, 
 
 | `requiredAction` | Who acts | Meaning |
 | --- | --- | --- |
-| `compliance_review` | Relay | A wallet check stopped the order after funding, and Relay is reviewing it. If the review clears, the fill under review completes, the deposit address reverses any remaining funds, and the order closes. |
-| `manual_refund` | Relay | A solver refund or a deposit address reversal failed, and no automated step is left. A Relay operator resolves the return by sending a refund. This does not change `outcome`. |
-| `recovery` | The user | A review left swept funds in the Relay Depository Contract. The depositor signs a withdrawal of the claimed funds (see [Returns](#returns)). Unswept funds reverse, and the order closes as `cancelled` with `blocked_wallet` after the recovery succeeds. |
+| `compliance_review` | Relay | A compliance screen blocked a wallet after funding, and Relay is reviewing the order. If the review clears, the fill under review completes, the deposit address reverses any remaining funds, and the order closes. If the review keeps swept funds in the Relay Depository Contract, `requiredAction` changes to `recovery`. |
+| `manual_refund` | Relay | A solver refund or a deposit address reversal failed, and no automated step is left. A Relay operator triggers the return manually. When the order closes, `outcome` still reflects the cause that ended the order (for example, `cancelled` or `expired`). |
+| `recovery` | The user | The depositor signs a withdrawal of swept funds (see [Returns](#returns)), and the order closes after the recovery succeeds. Applies in two cases:<br />• **A compliance review did not clear.** Unswept funds reverse, and the order closes as `cancelled` with `blocked_wallet`.<br />• **A refund could not execute after a cancel or expiry.** The solver shortened the recovery deadline, and the order closes with its original `outcome` and `cancellationReason`. |
 
-Relay can add new values over time, so treat an unrecognized **`requiredAction`** as an order that needs attention.
+Screening before funding never reaches `requires_action`. `POST /orders` refuses a wallet that is blocked at creation, and Relay cancels an order at once with `blocked_wallet` if a wallet is blocked later but before funding.
+
+**`requiredAction`** can change from `compliance_review` to `recovery` without the order leaving `requires_action`, so do not rely on a status change to detect it. Relay can add new values over time, so treat an unrecognized **`requiredAction`** as an order that needs attention.
 
 ### Returns
 
@@ -156,13 +165,15 @@ A return is any movement of funds back to the user. Where the funds are decides 
 
 | Return | Where the funds are | Who moves them |
 | --- | --- | --- |
-| Refund | Swept into the Relay Depository Contract for a fill that did not complete | A solver sends the full swept chunk to `refundTo` with no gas deducted, and the Relay Depository Contract repays the solver. |
+| Refund | Swept into the Relay Depository Contract for a fill that did not complete | A solver sends the refund to `refundTo`, and the Relay Depository Contract repays the solver. On `limit` orders, the refund is the full swept chunk with no gas deducted. |
 | Reversal | Unswept in the order's deposit address | The deposit address sends them to `refundTo`. Relay pays the network fee, except after a failed compliance screen. |
 | Recovery | Claimable from the Relay Depository Contract | The depositor signs a withdrawal from the Relay Protocol Hub to an address of their choice. |
 
 **Recovery.** A claim credits the swept chunk to the depositor's account on the Relay Protocol Hub. The claim is internal, so it has no history entry. The depositor then signs the withdrawal, which adds a `recovery` entry (see [Programmatic Withdrawals](/references/protocol/guides/withdrawals)).
 
-**Recovery deadline.** A swept chunk becomes claimable at its recovery deadline. For limit orders, this is the order's **`expiresAt`** instead of Relay's standard 7 days: it is at most 30 days away and has no 7-day minimum. If a refund cannot execute after a cancel, the solver shortens the deadline so that recovery opens immediately.
+**Recovery deadline.** A swept chunk becomes claimable at its recovery deadline. For limit orders, this is the order's **`expiresAt`** instead of Relay's standard 7 days: it is at most 30 days away and has no 7-day minimum. If a refund cannot execute after a cancel or expiry, the solver shortens the deadline so that recovery opens immediately.
+
+**Trust boundary.** Solvers start each reversal, and a Lit action (a program in a trusted execution environment) signs it. Users cannot withdraw unswept funds from the deposit address themselves today. After funding, solvers also enforce a cancel: the deposit address still accepts sweeps at the limit price until **`expiresAt`**.
 
 ### Price checks
 
@@ -195,7 +206,7 @@ Balance and allowance checks apply only before the pull, when the funds are stil
 
 ### Amounts
 
-Every amount uses Relay's shared amount object (`currency`, `amount`, `amountFormatted`, `amountUsd`, `minimumAmount`), as in `/requests/v3` and `/quote/v3`. Each field totals the completed movements of its type (`state: "succeeded"`).
+Every amount uses Relay's shared amount object (`currency`, `amount`, `amountFormatted`, `amountUsd`, `minimumAmount`), as in `/requests/v3` and `/quote/v3`. Each field totals the completed movements of its type (`state: "succeeded"`). **`amountUsd`** adds up the USD value of each movement at the time it executed.
 
 | Field | Tracks | Currency |
 | --- | --- | --- |
@@ -216,9 +227,9 @@ Schema validation errors, such as missing fields or invalid formats, return only
 | --- | --- | --- | --- |
 | `INVALID_REQUEST_PARAMS` | 400 | Create, sign, list, history, cancel | One of the following:<br />• `expiresAt` is outside the 15-minute to 30-day window.<br />• Origin and destination currencies are identical.<br />• Price fields do not match `type` (`limit` requires `limitPrice`, `stop` requires `stopPrice` without `limitPrice`, and `oco` requires both).<br />• On `oco`: the side is `buy`, or `stopPrice` is not below `limitPrice`.<br />• `maxPriceImpact` is outside `0` to `10000` basis points.<br />• Sponsorship options are set without `subsidizeFees`.<br />• On a `limit` or `oco` order, `limitPrice` and `amount` produce a zero minimum output.<br />• `fundingMethod` is `transfer` with `fundingTime` set to `trigger`.<br />• On sign: the request is missing the signature.<br />• On cancel: `onchain: true` was passed for a transfer-funded order.<br />• On history: `continuation` is not a valid entry `id`.<br />• On list: an unknown filter key or enum value (`status`, `outcome`, `type`, `side`), an invalid chain ID, malformed `filters` JSON, `null` mixed with other values in an array, more than 20 `filters` groups or 4,096 characters, more than 50 distinct values for a single filter, an inverted `limitPrice` or timestamp range, or a `continuation` cursor from a different `sortBy`. |
 | `QUERY_TIMEOUT` | 400 | List | The list query exceeded the 3-second time budget (the endpoint never returns a partial page). Narrow the query with `user`, `status`, a chain filter, or a time range. |
-| `INVALID_ADDRESS` | 400 | Create | `user` or `refundTo` is not a valid address on `originChainId`, or `recipient` is not a valid address on `destinationChainId`. Because `recipient` defaults to `user`, set it explicitly for non-EVM destinations. |
+| `INVALID_ADDRESS` | 400 | Create | `user` or `refundTo` is not a valid address on `originChainId`, or `recipient` is not a valid address on `destinationChainId`. Because `recipient` defaults to `user`, set it explicitly when the two chains use different address formats, such as EVM to Solana or Solana to EVM. |
 | `BLOCKED_WALLET_ADDRESS` | 400 | Create | A compliance screen blocks `user`, `recipient`, or `refundTo`. |
-| `UNSUPPORTED_CURRENCY` | 400 | Create | One of the following:<br />• The origin or destination currency is on Relay's blocked-currency list.<br />• The target is a native currency.<br />• The sell target is not a token on its chain.<br />• The stablecoin side (destination on a sell, origin on a buy) is not an accepted stablecoin.<br />• The token charges a fee on transfer, or is a Solana Token-2022 token with a transfer hook.<br />• The token is restricted and not enabled for your app.<br />• `allowPartialFills` is enabled on a currency that does not support partial fills. |
+| `UNSUPPORTED_CURRENCY` | 400 | Create | One of the following:<br />• The origin or destination currency is on Relay's blocked-currency list.<br />• The origin currency is a native currency. A buy target can be native.<br />• The sell target is not a token on its chain.<br />• The stablecoin side (destination on a sell, origin on a buy) is not an accepted stablecoin.<br />• The token charges a fee on transfer, or is a Solana Token-2022 token with a transfer hook.<br />• The token is restricted and not enabled for your app.<br />• `allowPartialFills` is enabled on a currency that does not support partial fills. |
 | `UNSUPPORTED_ROUTE` | 400 | Create | One of the following:<br />• The funding method cannot fund the origin currency (permits require an ERC-20 on an EVM chain with Permit2; spending funds on Solana requires `fundingMethod: "transfer"`).<br />• The origin chain does not support swapping a token that solvers do not support.<br />• The route is blocked by the Relay platform on the origin chain. |
 | `AMOUNT_TOO_LOW` | 400 | Create | `amount` is too small to cover fees and route minimums. The minimum order size varies by route and current fees. |
 | `NO_QUOTES` | 400 | Create | The Relay platform could not quote the order for another reason, such as no available route, an amount that is too high, or an invalid app fee recipient. Check `message` for details. |

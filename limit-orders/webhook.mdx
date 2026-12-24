@@ -80,7 +80,7 @@ Every entry has an **`id`** that is unique within the order, a **`createdAt`** t
 | `funding` | `state`, `amount`, `txHash?`, `recordId?` | Funds moved from the user's wallet into the order's deposit address through a Permit2 pull or a transfer. |
 | `sweep` | `state`, `amount`, `recordId` | The order's deposit address moved a chunk into the [Relay Depository Contract](/references/protocol/overview) for a fill. |
 | `fill` | `state`, `amount`, `recordId` | A solver filled part or all of the order. Orders with partial fills emit entries for each fill. |
-| `refund` | `state`, `amount`, `recordId` | A solver refunded a swept chunk to `refundTo` after a failed fill. |
+| `refund` | `state`, `amount`, `recordId` | A solver refunded a swept chunk to `refundTo` after a cancel or `expiresAt`. A failed fill retries first and does not start a refund. |
 | `reversal` | `state`, `amount`, `txHash?`, `recordId?` | The order's deposit address returned unswept order funds to `refundTo`. |
 | `recovery` | `state`, `amount`, `recordId` | The depositor withdrew a claimed chunk from the Relay Protocol Hub. The claim is internal and has no entry. See [Returns](/limit-orders/api-reference#returns). |
 | `price_check` | `marketPrice`, `allInPrice`, `reason`, `checkedAt` | Recorded on the first price check, on every change of `reason`, and when the price moves into a closer band (within 10%, 5%, and 1% of the target price). `marketPrice` and `allInPrice` can be `null`. See [Price checks](/limit-orders/api-reference#price-checks). |
@@ -95,6 +95,7 @@ These rules apply to fund movements:
 ## Delivery
 
 - **Verify the signature.** `X-Signature-Timestamp` is the event creation time in Unix epoch milliseconds, unchanged across retries. `X-Signature-SHA256` is the hex-encoded HMAC-SHA256 of `<timestamp>.<rawBodyBytes>`, keyed with one of your app's active API keys. Check every active key, and reject invalid requests with a non-2xx status. See [Verification](/references/api/api_guides/webhooks#verification) for code.
+- **Allow for retries in replay checks.** `X-Signature-Timestamp` does not change across 17 minutes 2 seconds of retries. If you reject old timestamps, set the window above that, for example 20 to 30 minutes, or you reject valid later retries.
 - **Respond quickly.** Store the event, return a 2xx response, and process slow work asynchronously.
 - **Expect retries.** The Relay platform makes up to 10 attempts per delivery. The delay grows from 2 to 512 seconds, for 17 minutes 2 seconds of backoff in total.
 - **Remove duplicates.** The same entry can arrive more than once, so deduplicate on the pair `(data.order.id, entry.id)`. Treat entry IDs as opaque.
