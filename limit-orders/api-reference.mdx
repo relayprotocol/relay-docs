@@ -152,10 +152,12 @@ The cause that ended the order sets **`outcome`** and **`cancellationReason`**, 
 | `requiredAction` | Who acts | Meaning |
 | --- | --- | --- |
 | `compliance_review` | Relay | A compliance screen blocked a wallet after funding, and Relay is reviewing the order. If the review clears, the fill under review completes, the deposit address reverses any remaining funds, and the order closes. If the review keeps swept funds in the Relay Depository Contract, `requiredAction` changes to `recovery`. |
-| `manual_refund` | Relay | A solver refund or a deposit address reversal failed, and no automated step is left. A Relay operator triggers the return manually. When the order closes, `outcome` still reflects the cause that ended the order (for example, `cancelled` or `expired`). |
-| `recovery` | The user | The depositor signs a withdrawal of swept funds (see [Returns](#returns)), and the order closes after the recovery succeeds. Applies in two cases:<br />• **A compliance review did not clear.** Unswept funds reverse, and the order closes as `cancelled` with `blocked_wallet`.<br />• **A refund could not execute after a cancel or expiry.** The solver shortened the recovery deadline, and the order closes with its original `outcome` and `cancellationReason`. |
+| `manual_refund` | Relay | A deposit address reversal failed, or a solver refund failed and the solver could not open recovery instead. No automated step is left, so the user does not need to act. A Relay operator triggers the return manually. When the order closes, `outcome` still reflects the cause that ended the order (for example, `cancelled` or `expired`). |
+| `recovery` | The user | The depositor signs a withdrawal of swept funds (see [Returns](#returns)), and the order closes after the recovery succeeds. Applies in two cases:<br />• **A compliance review did not clear.** Unswept funds reverse, and the order closes as `cancelled` with `blocked_wallet`.<br />• **A refund could not execute after a cancel or expiry.** The solver shortened the recovery deadline, so the depositor can withdraw. The order closes with its original `outcome` and `cancellationReason`. |
 
 Screening before funding never reaches `requires_action`. `POST /orders` refuses a wallet that is blocked at creation, and Relay cancels an order at once with `blocked_wallet` if a wallet is blocked later but before funding.
+
+After a failed refund, use **`requiredAction`** to decide what to show. For `recovery`, ask the depositor to sign the withdrawal. For `manual_refund`, tell the user that Relay is handling the return.
 
 **`requiredAction`** can change from `compliance_review` to `recovery` without the order leaving `requires_action`, so do not rely on a status change to detect it. Relay can add new values over time, so treat an unrecognized **`requiredAction`** as an order that needs attention.
 

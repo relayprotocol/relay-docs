@@ -1296,7 +1296,7 @@
           "requiredAction": {
             "type": "string",
             "nullable": true,
-            "description": "What Relay or the user has to do before the order can close. Known values are `compliance_review`, `manual_refund`, and `recovery`; Relay can add values, so accept others. `compliance_review`: a compliance screen blocked a wallet after funding, and Relay reviews the order. `manual_refund`: a solver refund or a deposit address reversal failed and no automated step is left, so a Relay operator triggers the return manually. `recovery`: the depositor signs a withdrawal of the claimed funds from the Relay Protocol Hub to an address of their choice. The value can change from `compliance_review` to `recovery` while the status stays `requires_action`. Null unless the status is `requires_action`"
+            "description": "What Relay or the user has to do before the order can close. Known values are `compliance_review`, `manual_refund`, and `recovery`; Relay can add values, so accept others. `compliance_review`: a compliance screen blocked a wallet after funding, and Relay reviews the order. `manual_refund`: a deposit address reversal failed, or a solver refund failed and the solver could not open recovery instead, so a Relay operator triggers the return manually and the user does not act. `recovery`: the depositor signs a withdrawal of the claimed funds from the Relay Protocol Hub to an address of their choice. The value can change from `compliance_review` to `recovery` while the status stays `requires_action`. Null unless the status is `requires_action`"
           },
           "user": {
             "type": "string"
