@@ -134,3 +134,35 @@ Once a request is submitted, execution can still fail during the fill or, if a f
 | `REFUND_RECIPIENT_IS_VASP` | The refund recipient was identified as a Virtual Asset Service Provider (VASP), which requires manual review before the refund can be issued. |
 | `MANUAL_ACTION_REQUIRED` | The refund could not run automatically, and recovering the funds needs manual action. This does not mean Relay will send a refund: when `failReason` is `BLOCKED_WALLET`, the funds remain in the protocol and the depositor address can [withdraw](/references/protocol/guides/withdrawals) them. For other fail reasons, contact Relay support with the request ID. `/intents/status`, `/intents/status/v2`, and `/requests/v2` return this as `MANUAL_REFUND_REQUIRED`. |
 | `N/A` | No refund failure has occurred. |
+
+## How can I test blocked wallet handling?
+
+You can simulate a post-deposit blocked wallet by passing `debug-force-blocked-wallet` as the `referrer` on the quote. When the request is eligible, the deposit is accepted, the fill is aborted, and the request ends in `failure` with `failReason: "BLOCKED_WALLET"` and no automatic refund. The depositor address can recover the funds through the standard protocol withdrawal flow — see [Withdrawals](/references/protocol/guides/withdrawals).
+
+Eligibility requirements:
+
+- **EVM origin chain.** Non-EVM origins are rejected with `UNSUPPORTED_CHAIN`.
+- **Same-chain quotes.** Pass either `forceSolverExecution: true` or `useDepositAddress: true`. Otherwise the quote is rejected with `UNSUPPORTED_EXECUTION_TYPE`.
+- **Deposit addresses.** Supply a nonzero `refundTo` (or `recoveryAddress`) that is controlled by the user. The simulation rejects the solver address as the recovery owner with `INVALID_ADDRESS`, because the depositor needs to be able to sign the recovery withdrawal.
+
+The simulation never writes a screening record and never adds the wallet to any allowlist — the hold only applies to the single request that used the debug referrer.
+
+```bash cURL
+curl -X POST \
+  'https://api.relay.link/quote/v3' \
+  -H 'x-api-key: YOUR_API_KEY' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "referrer": "debug-force-blocked-wallet",
+    "user":"WALLET_ADDRESS",
+    "originChainId":8453,
+    "destinationChainId": 10,
+    "originCurrency":"0x0000000000000000000000000000000000000000",
+    "destinationCurrency":"0x0000000000000000000000000000000000000000",
+    "recipient":"RECIPIENT_ADDRESS",
+    "tradeType":"EXACT_INPUT",
+    "amount":"1000000000000000000"
+  }'
+```
+
+<Warning>The simulated hold triggers only after the deposit lands. Make sure the depositing wallet can sign a withdrawal for the funds before testing on a route with real value.</Warning>
