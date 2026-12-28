@@ -74,7 +74,7 @@ curl -X POST \
 
 For same-chain swaps, set `forceSolverExecution: true` or `useDepositAddress: true`. For deposit addresses, set `refundTo` to a nonzero wallet address you control.
 
-At [relay.link/withdraw](https://relay.link/withdraw), connect the wallet listed in `protocol.deposit.origin.depositor` by [`GET /requests/v3`](/references/api/get-requests). Select the origin chain, verify the deposit transaction hash, and withdraw. **For deposit addresses**, use `inTxHashes[0]` from the status response. The original transfer hash won't verify.
+Call [`GET /requests/v3?id=<requestId>`](/references/api/get-requests) with the same `x-api-key` you used for the quote. At [relay.link/withdraw](https://relay.link/withdraw), connect the wallet from `protocol.deposit.origin.depositor`, select the origin chain, verify the deposit hash, and withdraw. **For deposit addresses**, use `inTxHashes[0]` from the status response because the original transfer hash won't verify.
 
 ## Screening Records
 
