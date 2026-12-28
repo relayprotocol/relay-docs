@@ -4,13 +4,13 @@ description: Architecture of Relay Vaults
 sidebarTitle: Architecture
 ---
 
-A Relay Vault is a smart contract ([RelayPool.sol](./contracts/RelayPool)) that
+A Relay Vault is a smart contract ([RelayPool.sol](/references/protocol/vaults/contracts/RelayPool)) that
 implements the
 [ERC4626](https://ethereum.org/en/developers/docs/standards/tokens/erc-4626/)
 standard. It is deployed on specific EVM network, for a specific currency,
 represented by an ERC20. It is possible to use wrapped tokens (such as WETH) to
 handle native currencies (we provide a
-[Native Gateway](./contracts/RelayPoolNativeGateway) for this purpose).
+[Native Gateway](/references/protocol/vaults/contracts/RelayPoolNativeGateway) for this purpose).
 
 Each vault has a base yield pool, in which funds are instantly deposited and
 withdrawn. This pool is typically a lending protocol such as Aave or Morpho, but
@@ -31,7 +31,7 @@ transfer of funds using an underlying bridge (e.g. native bridges, ... ).
 > in exchange for a small fee.
 
 In order to abstract the underlying bridges, we rely on the concept of
-[`BridgeProxy`](./contracts/RelayBridge). A BridgeProxy contract is deployed on
+[`BridgeProxy`](/references/protocol/vaults/contracts/RelayBridge). A BridgeProxy contract is deployed on
 both the origin chain and the vault's chain and implements the specificities of
 the underlying bridge.
 

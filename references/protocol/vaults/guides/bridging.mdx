@@ -11,7 +11,7 @@ sidebarTitle: Bridging
 The first step is to identify the vault you want to bridge to. This is based on
 the currency and chain on which you want to receive the funds. You can chose to
 _hardcode_ trusted vault addresses (like the ones deployed by the Relay team),
-or use our [Backend API](../backend) to query the vaults available on a specific
+or use our [Backend API](/references/protocol/vaults/backend) to query the vaults available on a specific
 chain and currency.
 
 Once you have identified the vault, you need to identify the origin on which you
@@ -47,7 +47,7 @@ to call the `bridge` method on the origin contract, passing the `amount`,
 `recipient`, `poolGas` and an extra `data` parameters. You MUST also pass a
 `value` matching the result of the `getFee` call from above. The `data`
 parameter is optional and can be used to pass extra information to the
-underlying bridge proxy (see [BridgeProxy](../contracts/RelayBridge)) and could
+underlying bridge proxy (see [BridgeProxy](/references/protocol/vaults/contracts/RelayBridge)) and could
 be `0x0` in most cases.
 
 The `recipient` address will receive the funds on the vault chain as soon as the
