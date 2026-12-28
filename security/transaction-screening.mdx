@@ -72,9 +72,9 @@ curl -X POST \
   }'
 ```
 
-For same-chain swaps, set `forceSolverExecution: true` or `useDepositAddress: true`. For deposit addresses, set `refundTo` or `recoveryAddress` to a nonzero address you control.
+For same-chain swaps, set `forceSolverExecution: true` or `useDepositAddress: true`. For deposit addresses, set `refundTo` to a nonzero wallet address you control.
 
-To recover the funds, connect the depositor wallet at [relay.link/withdraw](https://relay.link/withdraw), select the origin chain, verify the deposit transaction hash, and withdraw. **For deposit addresses**, use `inTxHashes[0]` from the status response. The original transfer hash won't verify.
+At [relay.link/withdraw](https://relay.link/withdraw), connect the wallet listed in `protocol.deposit.origin.depositor` by [`GET /requests/v3`](/references/api/get-requests). Select the origin chain, verify the deposit transaction hash, and withdraw. **For deposit addresses**, use `inTxHashes[0]` from the status response. The original transfer hash won't verify.
 
 ## Screening Records
 
