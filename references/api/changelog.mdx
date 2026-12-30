@@ -5,7 +5,7 @@ description: "Record of breaking changes, deprecations, and notable additions to
 
 ## 2026-12-30 — Anonymous `POST /authorize` capped per wallet
 
-**Added** — `POST /authorize`: requests without an API key are now limited to **5 requests per minute per lowercased `wallet`**, shared across client IPs, in addition to the existing 5 requests per minute per client IP. The wallet counter is only consumed after Relay verifies the signature, so invalid signatures and IP-throttled attempts do not spend wallet quota. Exceeded requests return `429` with the standard rate-limit body. Requests sent with an API key are unaffected and keep the per-`(App, wallet)` and per-App aggregate limits. See [Apps, API keys, and Rate Limits](/references/api/api-keys#elevated-rate-limits).
+**Added** — `POST /authorize`: requests without an API key are now limited to **5 requests per minute per lowercased `wallet`**, shared across client IPs, in addition to the existing 5 requests per minute per client IP. Relay counts a request against the wallet limit only after verifying the signature, so invalid signatures and IP-throttled attempts do not spend wallet quota. Requests that exceed either limit return `429` with the standard rate-limit body. Requests sent with an API key are unaffected and keep the per-`(App, wallet)` and per-App aggregate limits. See [Apps, API keys, and Rate Limits](/references/api/api-keys#elevated-rate-limits).
 
 ## 2026-12-29 — Deposit-address `subsidizeFees` requires a linked Fee Sponsorship Wallet
 
