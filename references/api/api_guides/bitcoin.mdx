@@ -423,7 +423,7 @@ Relay picks the UTXOs that fund a Bitcoin-origin deposit by BTC value alone. Non
 | --------- | ----- | ----------- |
 | **`additionalData.excludedUtxos`** | Array of up to 1,000 strings, each `txid:vout` (lowercase hex `txid`, decimal `vout`) | UTXOs of the `user` address that the deposit transaction must not spend. Bitcoin-origin quotes only. |
 
-Relay honors the list when selecting inputs for the deposit PSBT. If the remaining UTXOs cannot cover the deposit amount, the quote is rejected with `400` and `errorCode: "INSUFFICIENT_FUNDS"` rather than falling back to an excluded UTXO. Malformed entries (uppercase `txid`, extra `:offset` segment, non-matching pattern) are rejected with `400`.
+Relay excludes the listed UTXOs when selecting inputs for the deposit PSBT. If the remaining UTXOs cannot cover the deposit amount, Relay rejects the quote with `400` and `errorCode: "INSUFFICIENT_FUNDS"` instead of falling back to an excluded UTXO. Requests with malformed entries (uppercase `txid`, extra `:offset` segment, or non-matching pattern) also fail with `400`.
 
 <Warning>
 **Not supported with deposit addresses.** A quote that sets `useDepositAddress: true` and a non-empty `additionalData.excludedUtxos` is rejected with `400` and `message: "excludedUtxos is not supported with useDepositAddress"` (`errorCode: "INVALID_REQUEST_PARAMS"`). In the deposit-address flow the user's own wallet picks the inputs, so Relay cannot enforce the list.
