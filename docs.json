@@ -306,28 +306,14 @@
             ]
           },
           {
-            "group": "Vaults",
+            "group": "Vaults (Retired)",
             "pages": [
-              "references/protocol/vaults/overview",
-              "references/protocol/vaults/architecture",
-              "references/protocol/vaults/security",
-              "references/protocol/vaults/backend",
-              {
-                "group": "Guides",
-                "pages": [
-                  "references/protocol/vaults/guides/bridging",
-                  "references/protocol/vaults/guides/interacting",
-                  "references/protocol/vaults/guides/withdrawing"
-                ]
-              },
+              "references/protocol/vaults/guides/withdrawing",
               {
                 "group": "Contracts Reference",
                 "pages": [
-                  "references/protocol/vaults/contracts/RelayPoolFactory",
                   "references/protocol/vaults/contracts/RelayPool",
-                  "references/protocol/vaults/contracts/RelayPoolNativeGateway",
-                  "references/protocol/vaults/contracts/RelayBridgeFactory",
-                  "references/protocol/vaults/contracts/RelayBridge"
+                  "references/protocol/vaults/contracts/RelayPoolNativeGateway"
                 ]
               }
             ]
@@ -612,6 +598,42 @@
     {
       "source": "/features/sponsored-execution",
       "destination": "/features/gasless-execution"
+    },
+    {
+      "source": "/references/protocol/vaults/security",
+      "destination": "/references/protocol/security"
+    },
+    {
+      "source": "/references/protocol/vaults/overview",
+      "destination": "/references/protocol/vaults/guides/withdrawing"
+    },
+    {
+      "source": "/references/protocol/vaults/architecture",
+      "destination": "/references/protocol/vaults/guides/withdrawing"
+    },
+    {
+      "source": "/references/protocol/vaults/backend",
+      "destination": "/references/protocol/vaults/guides/withdrawing"
+    },
+    {
+      "source": "/references/protocol/vaults/guides/bridging",
+      "destination": "/references/protocol/vaults/guides/withdrawing"
+    },
+    {
+      "source": "/references/protocol/vaults/guides/interacting",
+      "destination": "/references/protocol/vaults/guides/withdrawing"
+    },
+    {
+      "source": "/references/protocol/vaults/contracts/RelayPoolFactory",
+      "destination": "/references/protocol/vaults/guides/withdrawing"
+    },
+    {
+      "source": "/references/protocol/vaults/contracts/RelayBridgeFactory",
+      "destination": "/references/protocol/vaults/guides/withdrawing"
+    },
+    {
+      "source": "/references/protocol/vaults/contracts/RelayBridge",
+      "destination": "/references/protocol/vaults/guides/withdrawing"
     }
   ]
 }

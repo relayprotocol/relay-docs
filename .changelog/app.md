@@ -22,6 +22,10 @@ of opening the first match directly.
 
 <!-- Entries below, newest first. -->
 
+## 2026-12-31 — Vaults retired
+
+**Removed** — The Vaults pages are gone from relay.link, and their URLs now open the [withdrawal guide](/references/protocol/vaults/guides/withdrawing). If you still hold a vault position, you can withdraw it directly from the vault contract on Ethereum or Arbitrum.
+
 ## 2026-12-08 — Zero / Atlas destination support
 
 **Added** — You can now bridge USDT to Zero / Atlas on [relay.link/bridge/atlas](https://relay.link/bridge/atlas). Connect any standard EVM wallet or paste a 20-byte EVM address as the recipient; funds can arrive at any valid EVM address, while sending out of Atlas requires an active Atlas account with trading enabled in Atlas.
