@@ -103,6 +103,8 @@ The two endpoints return different requests. [Get Requests](/references/api/get-
 
 `/authorize` is bucketed by the `wallet` field in the request body alongside your App, so concurrent authorizations from different end-users don't compete for the same bucket. The aggregate per-App ceiling still applies across all wallets and bounds total volume of the on-chain authorization path.
 
+Requests to `/authorize` without an API key share two separate anonymous buckets: **5 requests per minute per client IP** and **5 requests per minute per lowercased `wallet`**, shared across IPs. The wallet counter is only consumed after Relay verifies the signature, so an invalid signature or an IP-throttled attempt does not spend wallet quota. Exceeding either limit returns `429`; authenticated requests keep the per-App limits in the Elevated Rate Limits table above.
+
 To request higher limits, get in touch through the support widget in the [Relay Dashboard](https://dashboard.relay.link).
 
 <Tip>
