@@ -3,6 +3,10 @@ title: "API Changelog"
 description: "Record of breaking changes, deprecations, and notable additions to the Relay API"
 ---
 
+## 2026-12-29 — Deposit-address `subsidizeFees` requires a linked Fee Sponsorship Wallet
+
+**Behavior change** — `POST /quote`, `POST /quote/v2`, and `POST /quote/v3`: a deposit-address quote (`useDepositAddress: true`) that sets `subsidizeFees: true` is now rejected with `400` and `message: "Sponsoring wallet address is required when subsidizeFees is enabled"` when the calling App has not linked a Fee Sponsorship Wallet. All three return `errorCode: "INVALID_REQUEST_PARAMS"`. Previously, these requests silently fell back to a legacy deposit-address flow and returned `200` with a deposit address, but no sponsor paid the fees. To unblock, link a Fee Sponsorship Wallet to your App from the [App Balance page](https://dashboard.relay.link/balance) and retry, or drop `subsidizeFees` and the other sponsorship parameters from the request. On `POST /quote/v3`, `maxSubsidizationAmount` without `subsidizeFees: true` also [returns `400`](/references/api/api_guides/migrating-to-quote-v3). Deposit-address quotes without `subsidizeFees`, non-deposit-address quotes, and Apps with a linked Fee Sponsorship Wallet are unaffected. See [Fee Sponsorship — Requirements](/features/fee-sponsorship#requirements).
+
 ## 2026-12-18 — `POST /withdrawals/request` binds the signed payload to `depository` and `expiration`
 
 **Added** — `POST /withdrawals/request` (prepare, no `signature`): the response now includes **`depository`**, the protocol depository address on the withdrawal chain. Returned on every supported chain including Bitcoin, and reattached to cached Bitcoin prepare responses. Preparation on a chain without a configured depository now fails fast with `500`; previously only execute failed.
