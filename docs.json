@@ -306,12 +306,12 @@
             ]
           },
           {
-            "group": "Vaults (Retired)",
+            "group": " ",
             "pages": [
-              "references/protocol/vaults/guides/withdrawing",
               {
-                "group": "Contracts Reference",
+                "group": "Vaults (Retired)",
                 "pages": [
+                  "references/protocol/vaults/guides/withdrawing",
                   "references/protocol/vaults/contracts/RelayPool",
                   "references/protocol/vaults/contracts/RelayPoolNativeGateway"
                 ]
