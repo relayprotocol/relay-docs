@@ -429,7 +429,7 @@ Relay excludes the listed UTXOs when selecting inputs for the deposit PSBT. If t
 **Not supported with deposit addresses.** Relay rejects any quote request that combines `useDepositAddress: true` with a non-empty `additionalData.excludedUtxos`, returning `400` with `message: "excludedUtxos is not supported with useDepositAddress"` (`errorCode: "INVALID_REQUEST_PARAMS"`). In the deposit-address flow, the user's wallet picks the inputs, so Relay cannot enforce the list.
 </Warning>
 
-Detecting which UTXOs carry inscriptions or runes is the integrator's responsibility — Relay's Bitcoin data providers do not report that. Query an inscriptions or runes indexer at your wallet layer, then forward the list on every Bitcoin-origin quote request.
+You must detect which UTXOs carry inscriptions or runes yourself, because Relay's Bitcoin data providers do not report that information. Query an inscriptions or runes indexer at your wallet layer, then forward the list on every Bitcoin-origin quote request.
 
 <CodeGroup>
 ```bash Request
