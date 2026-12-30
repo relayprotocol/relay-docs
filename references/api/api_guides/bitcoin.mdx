@@ -417,7 +417,7 @@ For implementation details and code samples, see the
 
 ## Excluding UTXOs from Deposits
 
-Relay picks the UTXOs that fund a Bitcoin-origin deposit by value. That selection does not know whether a UTXO carries an inscription, a rune, or any other asset you care about beyond its BTC value, and none of Relay's Bitcoin providers surface that information. If you don't want the deposit transaction to spend specific UTXOs, pass them on the quote request with **`additionalData.excludedUtxos`**.
+Relay picks the UTXOs that fund a Bitcoin-origin deposit by BTC value alone. None of Relay's Bitcoin providers report whether a UTXO carries an inscription, a rune, or any other asset beyond its BTC value. To keep the deposit transaction from spending specific UTXOs, pass them on the quote request with **`additionalData.excludedUtxos`**.
 
 | Parameter | Shape | Description |
 | --------- | ----- | ----------- |
