@@ -5,7 +5,7 @@ description: "Record of breaking changes, deprecations, and notable additions to
 
 ## 2026-12-31 — Literal matching for currency search; `chainIds` capped on `POST /currencies/v2`
 
-**Behavior change** — `POST /currencies/v1` and `POST /currencies/v2`: the **`term`** parameter now matches literal characters. Previously the server treated `%`, `_`, and `\` inside the term as SQL `ILIKE` wildcards, so a search containing them returned broader matches than the string implied (for example, `US_C` matched `USDC`, `USYC`, and other three-character infixes). Terms without those characters are unaffected. If you relied on wildcard behavior, pre-filter client-side or narrow the query with `chainIds`, `address`, `symbol`, or `tokens`.
+**Behavior change** — `POST /currencies/v1` and `POST /currencies/v2`: the **`term`** parameter now matches literal characters. Previously, Relay treated `%`, `_`, and `\` inside the term as SQL `ILIKE` wildcards, so searches containing them returned broader results than the literal string (for example, `US_C` matched `USDC`, `USYC`, and other substrings fitting that pattern). Terms without those characters are unaffected. If you relied on wildcard behavior, pre-filter client-side or narrow the query with `chainIds`, `address`, `symbol`, or `tokens`.
 
 **Behavior change** — `POST /currencies/v2`: Relay now caps the **`chainIds`** array at **256 entries** and rejects larger arrays with `400` during request validation. Previously, the endpoint accepted arbitrarily large arrays. Split larger lookups across multiple requests; the cap is well above the current supported chain count and leaves room for catalog growth. `POST /currencies/v1` is unchanged.
 
