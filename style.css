@@ -470,3 +470,14 @@ div:has(> [data-component-part="update-label"]) {
 .dark [data-cl-filter-bar] button[data-cl-active="true"] {
   background: rgb(var(--primary-light) / 0.14);
 }
+
+/* Mintlify only collapses nested groups, so this one is styled to match a top-level section
+   title. The selector must match the group name in docs.json. */
+.sidebar-group > li[data-title="Vaults (Retired)"] > button {
+  font-weight: 600;
+  color: rgb(var(--gray-900));
+}
+
+.dark .sidebar-group > li[data-title="Vaults (Retired)"] > button {
+  color: rgb(var(--gray-200));
+}
