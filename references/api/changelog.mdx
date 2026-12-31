@@ -7,7 +7,7 @@ description: "Record of breaking changes, deprecations, and notable additions to
 
 **Behavior change** — `POST /currencies/v1` and `POST /currencies/v2`: the **`term`** parameter now matches literal characters. Previously the server treated `%`, `_`, and `\` inside the term as SQL `ILIKE` wildcards, so a search containing them returned broader matches than the string implied (for example, `US_C` matched `USDC`, `USYC`, and other three-character infixes). Terms without those characters are unaffected. If you relied on wildcard behavior, pre-filter client-side or narrow the query with `chainIds`, `address`, `symbol`, or `tokens`.
 
-**Behavior change** — `POST /currencies/v2`: the **`chainIds`** array is now capped at **256 entries**. Requests that exceed the cap are rejected with `400` at request validation. Previously the server accepted arbitrarily large arrays. Split larger lookups across multiple requests; the cap is well above the current supported chain count and leaves headroom for catalogue growth. `POST /currencies/v1` is unchanged.
+**Behavior change** — `POST /currencies/v2`: Relay now caps the **`chainIds`** array at **256 entries** and rejects larger arrays with `400` during request validation. Previously, the endpoint accepted arbitrarily large arrays. Split larger lookups across multiple requests; the cap is well above the current supported chain count and leaves room for catalog growth. `POST /currencies/v1` is unchanged.
 
 ## 2026-12-30 — Callers can exclude UTXOs from Bitcoin deposits on `POST /quote`
 
