@@ -473,11 +473,26 @@ div:has(> [data-component-part="update-label"]) {
 
 /* Mintlify only collapses nested groups, so this one is styled to match a top-level section
    title. The selector must match the group name in docs.json. */
-.sidebar-group > li[data-title="Vaults (Retired)"] > button {
+.sidebar-group > li[data-title="Vaults"] > button {
   font-weight: 600;
   color: rgb(var(--gray-900));
 }
 
-.dark .sidebar-group > li[data-title="Vaults (Retired)"] > button {
+.dark .sidebar-group > li[data-title="Vaults"] > button {
   color: rgb(var(--gray-200));
+}
+
+/* Mintlify shows a group's tag in the sidebar but not in the page header, so repeat the
+   "Retired" tag there, with the same look as .nav-tag-pill-text. */
+html[data-current-path^="/references/protocol/vaults/"] #header .eyebrow::after {
+  content: "Retired";
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 4px;
+  border-radius: 6px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1.25;
+  vertical-align: 1px;
+  background: rgb(var(--primary) / 0.1);
 }

@@ -309,7 +309,8 @@
             "group": " ",
             "pages": [
               {
-                "group": "Vaults (Retired)",
+                "group": "Vaults",
+                "tag": "Retired",
                 "pages": [
                   "references/protocol/vaults/guides/withdrawing",
                   "references/protocol/vaults/contracts/RelayPool",
