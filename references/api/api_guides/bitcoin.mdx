@@ -415,6 +415,45 @@ npm install @relayprotocol/relay-bitcoin-wallet-adapter
 For implementation details and code samples, see the
 [Adapters documentation](/references/relay-kit/sdk/adapters).
 
+## Excluding UTXOs from Deposits
+
+Relay picks the UTXOs that fund a Bitcoin-origin deposit by BTC value alone. None of Relay's Bitcoin providers report whether a UTXO carries an inscription, a rune, or any other asset beyond its BTC value. To keep the deposit transaction from spending specific UTXOs, pass them on the quote request with **`additionalData.excludedUtxos`**.
+
+| Parameter | Shape | Description |
+| --------- | ----- | ----------- |
+| **`additionalData.excludedUtxos`** | Array of up to 1,000 strings, each `txid:vout` (lowercase hex `txid`, decimal `vout`) | UTXOs of the `user` address that the deposit transaction must not spend. Bitcoin-origin quotes only. |
+
+Relay excludes the listed UTXOs when selecting inputs for the deposit PSBT. If the remaining UTXOs cannot cover the deposit amount, Relay rejects the quote with `400` and `errorCode: "INSUFFICIENT_FUNDS"` instead of falling back to an excluded UTXO. Requests with malformed entries (uppercase `txid`, extra `:offset` segment, or non-matching pattern) also fail with `400`.
+
+<Warning>
+**Not supported with deposit addresses.** Relay rejects any quote request that combines `useDepositAddress: true` with a non-empty `additionalData.excludedUtxos`, returning `400` with `message: "excludedUtxos is not supported with useDepositAddress"` (`errorCode: "INVALID_REQUEST_PARAMS"`). In the deposit-address flow, the user's wallet picks the inputs, so Relay cannot enforce the list.
+</Warning>
+
+You must detect which UTXOs carry inscriptions or runes yourself, because Relay's Bitcoin data providers do not report that information. Query an inscriptions or runes indexer at your wallet layer, then forward the list on every Bitcoin-origin quote request that does not set `useDepositAddress: true`.
+
+<CodeGroup>
+```bash Request
+curl -X POST "https://api.relay.link/quote/v3" \
+  -H "x-api-key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "user": "bc1q4vxn43l44h30nkluqfxd9eckf45vr2awz38lwa",
+    "originChainId": 8253038,
+    "originCurrency": "bc1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqmql8k8",
+    "destinationChainId": 8453,
+    "destinationCurrency": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "recipient": "0x03508bb71268bba25ecacc8f620e01866650532c",
+    "tradeType": "EXACT_INPUT",
+    "amount": "100000",
+    "additionalData": {
+      "excludedUtxos": [
+        "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b:0"
+      ]
+    }
+  }'
+```
+</CodeGroup>
+
 ## Deposit Addresses (Optional)
 
 Relay also supports the [deposit address flow](/features/deposit-addresses),

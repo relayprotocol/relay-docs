@@ -5,12 +5,12 @@ sidebarTitle: Withdrawing
 ---
 
 <Warning>
-Relay Vaults are being wound down. New deposits are no longer supported: do not deposit into the vaults. The contracts themselves still accept deposits, so anything sent to them must be withdrawn the same way as any other position.
+Relay Vaults are retired. New deposits are not supported: do not deposit into the vaults. The contracts themselves still accept deposits, so anything sent to them must be withdrawn the same way as any other position.
 </Warning>
 
 Relay Vaults are [ERC4626](https://ethereum.org/en/developers/docs/standards/tokens/erc-4626/) contracts, so you can withdraw by calling the vault contract directly, up to the liquidity currently available (see [Limits](#limits)). You do not need the Relay UI, the Relay API, or any other Relay service, only a wallet and an RPC endpoint or block explorer.
 
-The [withdrawal UI](https://relay.link/vaults) stays available until **December 31, 2026**. After that date, use the steps on this page.
+The vaults pages on relay.link have been removed. If you still hold a position, use the steps on this page to withdraw it.
 
 ## Vault addresses
 
@@ -18,8 +18,8 @@ Both vaults hold WETH and issue `WETH-REL` shares with 18 decimals.
 
 | Chain | Chain ID | Vault | Asset (WETH) | Native gateway |
 | --- | --- | --- | --- | --- |
-| Ethereum | `1` | `0x57b68c4ea221ee8da6eb14ebdfccee5177567771` | `0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2` | `0xed8a2a23bf9d6818651527daaf3bf4ffeb53945f` |
-| Arbitrum | `42161` | `0xc7273772b87860097373d91b3880fd4cc61fba2d` | `0x82af49447d8a07e3bd95bd0d56f35241523fbab1` | `0x67defe8d90c8cd013fd527669e76e0be420f1208` |
+| Ethereum | `1` | [`0x57b68c4ea221ee8da6eb14ebdfccee5177567771`](https://etherscan.io/address/0x57b68c4ea221ee8da6eb14ebdfccee5177567771) | `0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2` | [`0xed8a2a23bf9d6818651527daaf3bf4ffeb53945f`](https://etherscan.io/address/0xed8a2a23bf9d6818651527daaf3bf4ffeb53945f) |
+| Arbitrum | `42161` | [`0xc7273772b87860097373d91b3880fd4cc61fba2d`](https://arbiscan.io/address/0xc7273772b87860097373d91b3880fd4cc61fba2d) | `0x82af49447d8a07e3bd95bd0d56f35241523fbab1` | [`0x67defe8d90c8cd013fd527669e76e0be420f1208`](https://arbiscan.io/address/0x67defe8d90c8cd013fd527669e76e0be420f1208) |
 
 ABIs are published in the [`@relay-vaults/abis`](https://www.npmjs.com/package/@relay-vaults/abis) package (`RelayPool`, `RelayPoolNativeGateway`). See the [RelayPool](/references/protocol/vaults/contracts/RelayPool) and [RelayPoolNativeGateway](/references/protocol/vaults/contracts/RelayPoolNativeGateway) references for the full interfaces.
 
@@ -36,6 +36,12 @@ Then call **`maxWithdraw(vault)`** on the yield pool address. This is the WETH t
 If `convertToAssets(balanceOf(you))` is at or below the yield pool's `maxWithdraw(vault)`, you can withdraw your whole position in one transaction. Otherwise, convert that WETH amount to shares by calling `convertToShares(amount)` on the **vault**, not the yield pool, and redeem slightly fewer shares than the result: the limit is shared by all LPs and can move before your transaction lands. The example below keeps a 0.1% margin. See [Limits](#limits).
 
 If you have trouble withdrawing, reach out to [Relay support](/resources/support).
+
+## Use a block explorer
+
+You can withdraw without writing code. Open the contract from [Vault addresses](#vault-addresses), go to **Contract** → **Write Contract**, connect the wallet that holds your shares, and call the functions described below.
+
+Explorers take and return raw integers. Shares, WETH, and ETH all use 18 decimals, so enter 1.5 shares as `1500000000000000000`. The value `balanceOf(you)` returns is already in this format, so you can paste it as is.
 
 ## Withdraw as WETH
 
