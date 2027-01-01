@@ -106,12 +106,12 @@ curl -X POST "https://api.relay.link/withdrawals/request" \
 - **`amount`** — raw base units as an integer string
 - **`recipient`** — where the funds go. May differ from `owner`.
 
-The response looks like `{ "nonce": "0x…", "amount": "211891421", "additionalData": { … } }`. Use the returned `amount` in every following step — it's validated against the available hub balance, and requesting more than is available returns a `400`. `additionalData` may be absent; when present, pass it through untouched.
+The response looks like `{ "nonce": "0x…", "amount": "211891421", "additionalData": { … }, "depository": "0x…" }`. Use the returned `amount` in every following step — it's validated against the available hub balance, and requesting more than is available returns a `400`. `additionalData` may be absent; when present, pass it through untouched. The returned **`depository`** is the protocol depository address on the withdrawal chain; include it in the signed payload (next step) so the signature is bound to the depository the oracle will actually credit.
 
 The `nonce` is deterministic per one-minute window for a given (chain, owner, currency, recipient) tuple and expires quickly, so prepare, sign, and execute in one sitting. If the job later reports `expired`, restart from this step.
 
 <Info>
-On Bitcoin, prepare additionally returns `additionalData["bitcoin-vm"]` describing the fee side (`allocatorUtxos`, `feeUtxos`, `feeChangeAddress`, `feeRate`) plus a `feeAuthorization` object (`validUntil` and a `signature`). Pass the entire `additionalData` back verbatim on execute — a tampered, missing, or expired authorization is rejected with `400 BITCOIN_FEE_AUTHORIZATION_INVALID`. The authorization is valid for one hour; if it expires before the withdrawal is submitted, re-prepare. Same-minute retries return the cached prepare response; a change to `recipient` or `amount` within the same minute returns `429`.
+On Bitcoin, prepare additionally returns `additionalData["bitcoin-vm"]` describing the fee side (`allocatorUtxos`, `feeUtxos`, `feeChangeAddress`, `feeRate`) plus a `feeAuthorization` object (`validUntil` and a `signature`). Pass the entire `additionalData` back verbatim on execute — a tampered, missing, or expired authorization is rejected with `400 BITCOIN_FEE_AUTHORIZATION_INVALID`. The authorization is valid for one hour; if it expires before the withdrawal is submitted, re-prepare. Same-minute retries return the cached prepare response (with the `depository` reattached); a change to `recipient` or `amount` within the same minute returns `429`.
 </Info>
 
 ### Step 4: Sign the Digest
@@ -121,6 +121,10 @@ Build a SHA-256 digest over the stable-stringified request and sign it with the 
 ```typescript
 import stringify from "json-stable-stringify";
 import { sha256, toHex } from "viem";
+
+// Unix seconds, far enough ahead that the coordinating oracle accepts it
+// (the oracle requires at least ~70 seconds of headroom).
+const expiration = Math.floor(Date.now() / 1000) + 300;
 
 const digest = sha256(
   toHex(
@@ -134,12 +138,14 @@ const digest = sha256(
       recipient,
       nonce,          // returned by prepare
       additionalData, // exactly as returned by prepare; omit if absent
+      depository,     // returned by prepare — binds the signature to the depository
+      expiration,     // unix seconds; at least ~70s ahead of now
     })!
   )
 ).slice(2); // hex digest, no 0x prefix
 ```
 
-The digest includes `operation: "withdrawal"`, the `nonce`, and `additionalData` exactly as prepare returned them. Key order doesn't matter (`json-stable-stringify` sorts keys), but changing any value — including signing your original `amount` instead of the returned one — produces an invalid signature.
+The digest includes `operation: "withdrawal"`, the `nonce`, `additionalData` exactly as prepare returned them, the `depository` prepare returned, and an `expiration` you choose. Key order doesn't matter (`json-stable-stringify` sorts keys), but changing any value — including signing your original `amount` instead of the returned one, or signing a different `depository` or `expiration` than what you submit on execute — produces an invalid signature.
 
 Sign the digest with the owner key and submit the signature as 0x-prefixed hex:
 
@@ -155,7 +161,7 @@ On TON, the wallet's `signData` response also includes a `timestamp` and `domain
 
 ### Step 5: Execute
 
-Repeat the same call with the `nonce`, `additionalData`, and `signature` added:
+Repeat the same call with the `nonce`, `additionalData`, `signature`, and `ownerSignatureExpiration` added:
 
 ```bash
 curl -X POST "https://api.relay.link/withdrawals/request" \
@@ -169,11 +175,12 @@ curl -X POST "https://api.relay.link/withdrawals/request" \
     "recipient": "0xRECIPIENT_ADDRESS",
     "nonce": "0xNONCE_FROM_PREPARE",
     "additionalData": {},
-    "signature": "0xOWNER_SIGNATURE"
+    "signature": "0xOWNER_SIGNATURE",
+    "ownerSignatureExpiration": 1764475200
   }'
 ```
 
-Success returns `{ "jobId": "…", "status": "processing" }`. Only one withdrawal per (chain, owner, currency) balance can be in flight at a time — a second request returns a `409` with code `WITHDRAWAL_IN_PROGRESS` and the `existingJobId` to poll instead.
+**`ownerSignatureExpiration`** is the same unix-seconds value you used as `expiration` inside the signed payload. The oracle rejects a missing, expired, or too-soon value with `400`. Success returns `{ "jobId": "…", "status": "processing" }`. Only one withdrawal per (chain, owner, currency) balance can be in flight at a time — a second request returns a `409` with code `WITHDRAWAL_IN_PROGRESS` and the `existingJobId` to poll instead.
 
 ### Step 6: Poll for Status
 
