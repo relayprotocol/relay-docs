@@ -48,6 +48,34 @@ Set `refundTo` and `recoveryAddress` to wallets that can sign a Relay withdrawal
 
 See [Unsupported Exchanges](/security/unsupported-exchanges) before sending to or from an exchange.
 
+### How can I simulate a blocked wallet for testing purposes?
+
+Pass `debug-force-blocked-wallet` as the `referrer` on a quote with an EVM origin. The simulation applies only to that request. After you deposit, Relay stops the fill and reports `status: "failure"` and `failReason: "BLOCKED_WALLET"` on [`GET /intents/status/v3`](/references/api/get-intents-status-v3).
+
+<Warning>This test uses real funds. Relay doesn't automatically refund the deposit. Use a wallet that can sign a withdrawal on the origin chain.</Warning>
+
+```bash cURL
+curl -X POST \
+  'https://api.relay.link/quote/v3' \
+  -H 'x-api-key: YOUR_API_KEY' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "referrer": "debug-force-blocked-wallet",
+    "user": "WALLET_ADDRESS",
+    "originChainId": 8453,
+    "destinationChainId": 10,
+    "originCurrency": "0x0000000000000000000000000000000000000000",
+    "destinationCurrency": "0x0000000000000000000000000000000000000000",
+    "recipient": "WALLET_ADDRESS",
+    "tradeType": "EXACT_INPUT",
+    "amount": "10000000000000"
+  }'
+```
+
+For same-chain swaps, set `forceSolverExecution: true` or `useDepositAddress: true`. For deposit addresses, set `refundTo` to a nonzero wallet address you control.
+
+Call [`GET /requests/v3?id=<requestId>`](/references/api/get-requests) with the same `x-api-key` you used for the quote. At [relay.link/withdraw](https://relay.link/withdraw), connect the wallet from `protocol.deposit.origin.depositor`, select the origin chain, verify the deposit hash, and withdraw. **For deposit addresses**, use `inTxHashes[0]` from the status response because the original transfer hash won't verify.
+
 ## Screening Records
 
 Relay stores screening results, and TRM results are retained for 6 months. Each result records the verdict from every source, so a record shows which source, if any, triggered a block for an address. If a partner needs evidence of a specific screen, contact [Support](/resources/support) with the address and request ID, and Relay can provide the screening record.
