@@ -173,7 +173,17 @@ curl -X POST "https://api.relay.link/withdrawals/request" \
   }'
 ```
 
-Success returns `{ "jobId": "…", "status": "processing" }`. Only one withdrawal per (chain, owner, currency) balance can be in flight at a time — a second request returns a `409` with code `WITHDRAWAL_IN_PROGRESS` and the `existingJobId` to poll instead.
+A successful request returns `{ "jobId": "…", "status": "processing" }`. Only one withdrawal per (chain, owner, currency) balance can be in flight at a time. A second request returns a `409` with `errorCode: "WITHDRAWAL_IN_PROGRESS"` and the in-flight job's id in `errorData.existingJobId` so you can poll that job instead:
+
+```json
+{
+  "message": "A withdrawal for this balance is already in progress",
+  "errorCode": "WITHDRAWAL_IN_PROGRESS",
+  "errorData": { "existingJobId": "…" }
+}
+```
+
+`errorData.existingJobId` can be missing when the solver cannot identify the in-flight job. In that case, retry after a short wait. The legacy `code` and top-level `existingJobId` fields on this response are deprecated and will be removed on January 15, 2027.
 
 ### Step 6: Poll for Status
 
@@ -210,6 +220,6 @@ A job stuck at `ready` because the transaction was never broadcast is the most c
 - Sign and execute with the `amount` that prepare returned, not your original input.
 - `ready` is not done — broadcast the returned transaction (on Bitcoin, finalize the PSBT first) and keep polling.
 - Move quickly between prepare, sign, and execute. The nonce is short-lived; on `expired`, re-prepare.
-- One withdrawal at a time per (chain, owner, currency). A second in-flight request returns a `409` with the existing `jobId`, and the balance unlocks when the job reaches a terminal state.
+- One withdrawal at a time per (chain, owner, currency). A second in-flight request returns a `409` with `errorCode: "WITHDRAWAL_IN_PROGRESS"` and the existing job id in `errorData.existingJobId`, and the balance unlocks when the job reaches a terminal state.
 
 <BuildWithAI />
