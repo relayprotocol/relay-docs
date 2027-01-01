@@ -761,7 +761,7 @@ Deposit addresses have two ways to return funds that Relay cannot fill. For an *
 
 ### Choose a Refund Path
 
-Every deposit-address quote requires at least one of **`refundTo`** and **`recoveryAddress`**:
+A quote that returns a deposit address requires **`refundTo`**, **`recoveryAddress`**, or both:
 
 | Quote sets | Automatic refunds go to | Who can recover funds Relay does not refund |
 |---|---|---|
@@ -779,6 +779,8 @@ Relay rejects these quote requests with `400`:
 | `recoveryAddress` without `useDepositAddress: true` | `recoveryAddress requires useDepositAddress` |
 
 The first three return `errorCode: "INVALID_ADDRESS"`, and the last returns `errorCode: "INVALID_REQUEST_PARAMS"`. **`refundTo`** also cannot be another deposit address.
+
+Relay applies the first rule only when the quote would return a deposit address. A quote that returns a [legacy deposit address](#legacy-deposit-addresses) can omit both **`refundTo`** and **`recoveryAddress`**, but Relay sends no automatic refunds for it.
 
 ### Refunds to the Sender
 
@@ -804,7 +806,7 @@ When the quote has a **`refundTo`**, Relay refunds a deposit automatically in th
 - **Extra deposits to a strict address:** Relay refunds every deposit after the first.
 - **Disabled addresses:** Relay refunds deposits sent to an address you [disabled](#managing-a-deposit-address).
 
-Relay pays refunds on the origin chain in the deposited token, minus the gas cost of the refund. Without a **`refundTo`**, Relay holds these funds for recovery instead.
+Relay pays refunds on the origin chain in the deposited token, minus the cost of sending the refund. If your agreement with Relay includes refund gas coverage, Relay pays refunds for failures it causes without that deduction. Without a **`refundTo`**, Relay holds these funds for recovery instead.
 
 Relay cannot refund a deposit that is too small to cover the refund's gas. Relay also does not return [unsupported tokens](#supported-currencies), deposits to an `EXACT_OUTPUT` address on the wrong chain, or deposits on a different VM than the address was created for. Contact [Support](/resources/support) with the deposit transaction for these cases, though unsupported tokens and deposits on a different VM may not be recoverable.
 
@@ -992,6 +994,7 @@ Relay picks the kind of address for each quote based on your API key's setup and
 - A `refundTo` that is itself a deposit address.
 - `subsidizeFees: true` without a sponsoring wallet set up for your API key. See [Fee Sponsorship](/features/fee-sponsorship).
 - `tradeType: "EXACT_OUTPUT"` with a `recoveryAddress` and no `refundTo`.
+- Neither `refundTo` nor `recoveryAddress`.
 
 If your quotes avoid these settings and still return legacy deposit addresses, contact [Support](/resources/support).
 
@@ -1000,4 +1003,5 @@ If your quotes avoid these settings and still return legacy deposit addresses, c
 - **No updates:** Without a `depositAddressId`, you cannot call [Update Deposit Address](/references/api/update-deposit-address) on a legacy deposit address.
 - **`EXACT_OUTPUT` requires `strict: true`:** Without it, the quote fails with `EXACT_OUTPUT is only supported for strict deposit addresses`.
 - **Strict addresses require `refundTo`:** A strict legacy quote with only a `recoveryAddress` fails with `refundTo is required for strict deposit addresses`.
+- **No refund path required:** A legacy quote can omit both `refundTo` and `recoveryAddress`. Relay then sends no automatic refunds and leaves failed deposits at the address, so contact [Support](/resources/support) to recover them.
 - **Reindexing ignores `txHash`:** The reindex endpoint uses `txHash` only for deposit addresses. Omit it for a legacy deposit address, and Relay looks for recent deposits itself.
