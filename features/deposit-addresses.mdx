@@ -34,7 +34,7 @@ Deposit-address quotes require an [API key](/references/api/api-keys). The depos
 | **user** | address | The user address for the quote. Any valid address works, including the zero address. |
 | **recipient** | address | The address that receives funds on the destination chain. |
 | **refundTo** | address | The origin-chain address that receives automatic refunds. Set it to the origin chain's native-currency address (EVM `0x0000000000000000000000000000000000000000`, Bitcoin `bc1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqmql8k8`, Solana `11111111111111111111111111111111`, TON `EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c`, Tron `T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb`) to refund the wallet that sent the deposit instead, and add a `recoveryAddress`. Required for `EXACT_OUTPUT`. See [Refunds and Recovery](#refunds-and-recovery). |
-| **recoveryAddress** | address | An origin-chain wallet you control that can withdraw funds Relay does not refund automatically. Required when `refundTo` is omitted or is the native-currency address. See [Recovery](#recovery). |
+| **recoveryAddress** | address | An origin-chain wallet you control that can withdraw funds Relay does not refund automatically. Required when a quote returns a deposit address and `refundTo` is omitted or is the native-currency address. A quote that returns a [legacy deposit address](#legacy-deposit-addresses) can omit both `refundTo` and `recoveryAddress`. See [Recovery](#recovery). |
 | **tradeType** | string | `EXACT_INPUT` fills whatever amount arrives at the current rate. `EXACT_OUTPUT` delivers a fixed output and expects the quoted input amount. |
 | **amount** | string | For `EXACT_INPUT`, the input amount in the origin token's smallest unit (the user can send a different amount). For `EXACT_OUTPUT`, the output amount in the destination token's smallest unit. |
 | **strict** | boolean | Set to `true` for a single-use address. Omit or set to `false` for a reusable address. |
@@ -806,7 +806,9 @@ When the quote has a **`refundTo`**, Relay refunds a deposit automatically in th
 - **Extra deposits to a strict address:** Relay refunds every deposit after the first.
 - **Disabled addresses:** Relay refunds deposits sent to an address you [disabled](#managing-a-deposit-address).
 
-Relay pays refunds on the origin chain in the deposited token, minus the cost of sending the refund. If your agreement with Relay includes refund gas coverage, Relay pays refunds for failures it causes without that deduction. Without a **`refundTo`**, Relay holds these funds for recovery instead.
+Relay pays refunds on the origin chain in the deposited token, minus the cost of sending the refund. Without a **`refundTo`**, Relay holds these funds for recovery instead.
+
+If your agreement with Relay includes refund gas coverage, Relay skips the refund-cost deduction only for fill failures on Relay's side: a `failReason` of `TTL_EXPIRED`, `PROTOCOL_DEADLINE_EXPIRED`, `DEPOSIT_CONFIRMATION_TIMEOUT`, `SOLVER_BALANCE_TOO_LOW`, `SOLVER_CAPACITY_EXCEEDED`, `REVERSE_SWAP_FAILED`, `GENERATE_SWAP_FAILED`, `MISSING_REVERT_DATA`, or `TRANSACTION_TOO_LARGE`. Relay still deducts that cost on other refunds, including slippage failures.
 
 Relay cannot refund a deposit that is too small to cover the refund's gas. Relay also does not return [unsupported tokens](#supported-currencies), deposits to an `EXACT_OUTPUT` address on the wrong chain, or deposits on a different VM than the address was created for. Contact [Support](/resources/support) with the deposit transaction for these cases, though unsupported tokens and deposits on a different VM may not be recoverable.
 
@@ -1003,5 +1005,5 @@ If your quotes avoid these settings and still return legacy deposit addresses, c
 - **No updates:** Without a `depositAddressId`, you cannot call [Update Deposit Address](/references/api/update-deposit-address) on a legacy deposit address.
 - **`EXACT_OUTPUT` requires `strict: true`:** Without it, the quote fails with `EXACT_OUTPUT is only supported for strict deposit addresses`.
 - **Strict addresses require `refundTo`:** A strict legacy quote with only a `recoveryAddress` fails with `refundTo is required for strict deposit addresses`.
-- **No refund path required:** A legacy quote can omit both `refundTo` and `recoveryAddress`. Relay then sends no automatic refunds and leaves failed deposits at the address, so contact [Support](/resources/support) to recover them.
+- **No refund path required:** A legacy quote can omit both `refundTo` and `recoveryAddress`. Relay then sends no automatic refunds, so contact [Support](/resources/support) to recover a failed deposit.
 - **Reindexing ignores `txHash`:** The reindex endpoint uses `txHash` only for deposit addresses. Omit it for a legacy deposit address, and Relay looks for recent deposits itself.
