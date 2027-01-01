@@ -5,3 +5,20 @@ openapi: "/limit-orders/orders-openapi.json POST /orders/{orderId}/cancel"
 playground: "simple"
 hidden: true
 ---
+
+import LimitOrdersClosedBeta from "/snippets/LimitOrdersClosedBeta.mdx";
+
+<LimitOrdersClosedBeta />
+
+A soft cancel (`{}`) stops new fills with no gas cost and deletes any stored Permit2 signature. An onchain cancel (`{"onchain": true}`) also returns a `cancel` transaction step that burns the Permit2 nonce, if the permit is still valid and unused. On a transfer-funded order, `onchain: true` returns `400 INVALID_REQUEST_PARAMS` because there is no permit to invalidate.
+
+The API returns `409 ORDER_NOT_CANCELLABLE` in these cases:
+
+- A pull, a fill (including a partial fill), a refund, or a reversal of the order's funds is running.
+- The order is in `requires_action`.
+- **`expiresAt`** has passed.
+- The order already closed as `filled` or `expired`.
+
+After funding, solvers enforce the cancel. The deposit address still accepts sweeps at the limit price until **`expiresAt`**, and only solvers can start the reversal of its funds. See [Returns](/limit-orders/api-reference#returns).
+
+After the API accepts a cancel, repeating it returns `409 ORDER_ALREADY_CANCELLED`, including during the wait for a refund or reversal.
